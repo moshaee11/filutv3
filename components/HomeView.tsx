@@ -712,99 +712,9 @@ const QuickModal: React.FC<{
     onClose();
   };
 
-  // 渲染：欠款订单列表
-  if (showingDebtOrders) {
-      return (
-        <div className="fixed inset-0 z-[220] bg-[#F1F3F6] flex flex-col animate-in slide-in-from-right">
-          <header className="bg-white px-4 py-4 flex items-center shrink-0 border-b border-gray-100 shadow-sm z-10">
-            <button onClick={() => setShowingDebtOrders(null)} className="text-[#3b82f6] text-base font-bold active:scale-95 transition-all">返回</button>
-            <h1 className="flex-1 text-center font-black text-lg text-[#1f2937] pr-8">{showingDebtOrders.name} - 欠款订单</h1>
-          </header>
-
-          <div className="bg-white px-4 py-3 border-b border-gray-100">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-xs text-gray-400 font-bold">欠款总额</p>
-                <p className="text-2xl font-black text-red-500">¥{showingDebtOrders.totalDebt.toLocaleString()}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-gray-400 font-bold">共 {debtOrders.length} 笔</p>
-                <p className="text-xs text-gray-500 font-bold">已选 {selectedOrderIds.length} 笔</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar pb-40">
-             {debtOrders.length > 0 ? debtOrders.map(order => {
-                const debtAmount = order.totalAmount - (order.discount || 0) - order.receivedAmount;
-                const isSelected = selectedOrderIds.includes(order.id);
-                return (
-                  <div 
-                    key={order.id} 
-                    onClick={() => handleToggleOrder(order.id)}
-                    className={`bg-white p-4 rounded-[1.2rem] shadow-sm border-2 transition-all cursor-pointer ${isSelected ? 'border-blue-500 bg-blue-50/50' : 'border-gray-50'}`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="pt-1">
-                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-gray-300 bg-white'}`}>
-                          {isSelected && <CheckCircle2 size={14} className="text-white" />}
-                        </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <p className="font-black text-gray-800 text-sm">{order.orderNo}</p>
-                            <p className="text-[10px] text-gray-400 font-mono">{new Date(order.createdAt).toLocaleDateString()}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-gray-400 font-bold">欠款</p>
-                            <p className="font-black text-red-500">¥{debtAmount.toLocaleString()}</p>
-                          </div>
-                        </div>
-                        <div className="flex justify-between items-center text-xs">
-                          <span className="text-gray-500 font-bold">总额: ¥{order.totalAmount.toLocaleString()}</span>
-                          <span className="text-gray-500 font-bold">已收: ¥{order.receivedAmount.toLocaleString()}</span>
-                        </div>
-                        {order.items.length > 0 && (
-                          <p className="text-[10px] text-gray-400 mt-1 truncate">
-                            {order.items.map(i => i.productName).join('、')}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-             }) : (
-                <div className="text-center py-20 text-gray-400 font-bold">暂无欠款订单</div>
-             )}
-          </div>
-
-          <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 shadow-lg z-20">
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-sm text-gray-500 font-bold">已选金额</span>
-              <span className="text-xl font-black text-blue-600">¥{selectedDebtAmount.toLocaleString()}</span>
-            </div>
-            <div className="flex gap-3">
-              <button 
-                onClick={handleFullRepayment}
-                className="flex-1 bg-gray-800 text-white py-4 rounded-2xl font-black text-base shadow-lg shadow-gray-200 active:scale-95 transition-all"
-              >
-                全额还款
-              </button>
-              <button 
-                onClick={handleSelectedRepayment}
-                disabled={selectedOrderIds.length === 0}
-                className={`flex-1 py-4 rounded-2xl font-black text-base shadow-lg active:scale-95 transition-all ${selectedOrderIds.length > 0 ? 'bg-blue-500 text-white shadow-blue-200' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
-              >
-                勾选收款
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-  }
-
   // 渲染：详细还款录入弹窗
+  // Bug 修复：必须先判断 repayingCustomer，让弹窗作为 overlay(z-250) 浮在欠款订单列表(z-220)之上，
+  // 这样 showingDebtOrders 保持为 true，debtOrders / selectedDebtAmount / handleSubmitRepayment 校验数据才不会失效变 0。
   if (repayingCustomer) {
       return (
         <div className="fixed inset-0 z-[250] bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in">
@@ -901,6 +811,98 @@ const QuickModal: React.FC<{
                     确认收款
                  </button>
              </div>
+        </div>
+      );
+  }
+
+  // 渲染：欠款订单列表
+  if (showingDebtOrders) {
+      return (
+        <div className="fixed inset-0 z-[220] bg-[#F1F3F6] flex flex-col animate-in slide-in-from-right">
+          <header className="bg-white px-4 py-4 flex items-center shrink-0 border-b border-gray-100 shadow-sm z-10">
+            <button onClick={() => setShowingDebtOrders(null)} className="text-[#3b82f6] text-base font-bold active:scale-95 transition-all">返回</button>
+            <h1 className="flex-1 text-center font-black text-lg text-[#1f2937] pr-8">{showingDebtOrders.name} - 欠款订单</h1>
+          </header>
+
+          <div className="bg-white px-4 py-3 border-b border-gray-100">
+            <div className="flex justify-between items-center">
+              <div>
+                <p className="text-xs text-gray-400 font-bold">欠款总额</p>
+                <p className="text-2xl font-black text-red-500">¥{showingDebtOrders.totalDebt.toLocaleString()}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-gray-400 font-bold">共 {debtOrders.length} 笔</p>
+                <p className="text-xs text-gray-500 font-bold">已选 {selectedOrderIds.length} 笔</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar pb-40">
+             {debtOrders.length > 0 ? debtOrders.map(order => {
+                const debtAmount = order.totalAmount - (order.discount || 0) - order.receivedAmount;
+                const isSelected = selectedOrderIds.includes(order.id);
+                return (
+                  <div 
+                    key={order.id} 
+                    onClick={() => handleToggleOrder(order.id)}
+                    className={`bg-white p-4 rounded-[1.2rem] shadow-sm border-2 transition-all cursor-pointer ${isSelected ? 'border-blue-500 bg-blue-50/50' : 'border-gray-50'}`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="pt-1">
+                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-gray-300 bg-white'}`}>
+                          {isSelected && <CheckCircle2 size={14} className="text-white" />}
+                        </div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between items-start mb-2">
+                          <div>
+                            <p className="font-black text-gray-800 text-sm">{order.orderNo}</p>
+                            <p className="text-[10px] text-gray-400 font-mono">{new Date(order.createdAt).toLocaleDateString()}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-gray-400 font-bold">欠款</p>
+                            <p className="font-black text-red-500">¥{debtAmount.toLocaleString()}</p>
+                          </div>
+                        </div>
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-gray-500 font-bold">总额: ¥{order.totalAmount.toLocaleString()}</span>
+                          <span className="text-gray-500 font-bold">已收: ¥{order.receivedAmount.toLocaleString()}</span>
+                        </div>
+                        {order.items.length > 0 && (
+                          <p className="text-[10px] text-gray-400 mt-1 truncate">
+                            {order.items.map(i => i.productName).join('、')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+             }) : (
+                <div className="text-center py-20 text-gray-400 font-bold">暂无欠款订单</div>
+             )}
+          </div>
+
+          <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 shadow-lg z-20">
+            <div className="flex justify-between items-center mb-3">
+              <span className="text-sm text-gray-500 font-bold">已选金额</span>
+              <span className="text-xl font-black text-blue-600">¥{selectedDebtAmount.toLocaleString()}</span>
+            </div>
+            <div className="flex gap-3">
+              <button 
+                onClick={handleFullRepayment}
+                className="flex-1 bg-gray-800 text-white py-4 rounded-2xl font-black text-base shadow-lg shadow-gray-200 active:scale-95 transition-all"
+              >
+                全额还款
+              </button>
+              <button 
+                onClick={handleSelectedRepayment}
+                disabled={selectedOrderIds.length === 0}
+                className={`flex-1 py-4 rounded-2xl font-black text-base shadow-lg active:scale-95 transition-all ${selectedOrderIds.length > 0 ? 'bg-blue-500 text-white shadow-blue-200' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
+              >
+                勾选收款
+              </button>
+            </div>
+          </div>
         </div>
       );
   }
