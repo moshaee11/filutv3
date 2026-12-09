@@ -21,8 +21,8 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
   const [cart, setCart] = useState<OrderItem[]>([]);
   const [activeField, setActiveField] = useState<string>('qty');
   
-  // Batch Filter State
-  const [selectedBatchId, setSelectedBatchId] = useState<string>('ALL');
+  // 默认选择最新的未关闭车次，用户仍可手动切换
+  const [selectedBatchId, setSelectedBatchId] = useState<string>(() => data.batches.find(b => !b.isClosed)?.id || 'ALL');
 
   const [formValues, setFormValues] = useState({
     qty: '',
@@ -747,16 +747,22 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
              </div>
         </div>
 
-        {/* Batch Selector */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          <button onClick={() => setSelectedBatchId('ALL')} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all shrink-0 border ${selectedBatchId === 'ALL' ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg' : 'bg-white/5 border-white/5 text-gray-300'}`}>
-            <Layers size={14} /> 全部商品
-          </button>
-          {activeBatches.map(batch => (
-            <button key={batch.id} onClick={() => setSelectedBatchId(batch.id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all shrink-0 border ${selectedBatchId === batch.id ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg' : 'bg-white/5 border-white/5 text-gray-300'}`}>
-              <Truck size={14} /> {batch.plateNumber}
-            </button>
-          ))}
+        {/* 车次选择：默认最新有效车次，可随时切换 */}
+        <div className="flex items-center gap-3 bg-white/10 border border-white/10 rounded-xl px-3 py-2.5">
+          <div className="flex items-center gap-2 shrink-0 text-emerald-300">
+            <Truck size={16} />
+            <span className="text-xs font-black">当前车次</span>
+          </div>
+          <select
+            value={selectedBatchId}
+            onChange={(e) => setSelectedBatchId(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent text-sm font-black text-white outline-none"
+          >
+            <option value="ALL" className="text-gray-900">全部商品 / 不限车次</option>
+            {activeBatches.map(batch => (
+              <option key={batch.id} value={batch.id} className="text-gray-900">{batch.plateNumber}{batch.id === data.batches.find(b => !b.isClosed)?.id ? '（最新有效车次）' : ''}</option>
+            ))}
+          </select>
         </div>
 
         <div className="relative">
@@ -767,19 +773,22 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar pb-40">
         {filteredProducts.length > 0 ? filteredProducts.map(p => (
-          <div key={p.id} onClick={() => handleProductClick(p)} className="bg-white p-5 rounded-[1.5rem] flex justify-between items-center shadow-sm active:scale-[0.98] transition-all border border-gray-100 relative overflow-hidden">
-            <div className="space-y-1 relative z-10">
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-black text-gray-800">{p.name}</h3>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-black uppercase ${p.pricingMode === 'WEIGHT' ? 'bg-orange-100 text-orange-600' : 'bg-blue-100 text-blue-600'}`}>{p.pricingMode === 'WEIGHT' ? '称重' : '计件'}</span>
+          <button key={p.id} type="button" onClick={() => handleProductClick(p)} className="w-full bg-white px-4 py-3 rounded-2xl flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all border border-gray-100 text-left">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3 className="text-base font-black text-gray-800 truncate">{p.name}</h3>
+                <span className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full font-black ${p.pricingMode === 'WEIGHT' ? 'bg-orange-100 text-orange-600' : 'bg-blue-100 text-blue-600'}`}>{p.pricingMode === 'WEIGHT' ? '称重' : '计件'}</span>
               </div>
-              <p className="text-xs text-gray-400 font-bold">
-                库存: <span className="text-gray-900">{p.stockQty}件 / {p.stockWeight.toFixed(0)}斤</span>
-                <span className="ml-2 text-emerald-500 font-black">批次: {getBatchPlate(p.batchId)}</span>
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400 font-bold">
+                <span>库存 {p.stockQty}件 / {p.stockWeight.toFixed(0)}斤</span>
+                <span>车次 {getBatchPlate(p.batchId)}</span>
+                <span className="text-emerald-600">参考价 ¥{p.sellingPrice || 0}</span>
+              </div>
             </div>
-            <div className="w-10 h-10 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center shadow-sm border border-emerald-100"><PlusCircle size={20} strokeWidth={2.5} /></div>
-          </div>
+            <span className="shrink-0 flex items-center gap-1.5 bg-emerald-50 text-emerald-600 px-3 py-2 rounded-xl text-xs font-black">
+              <PlusCircle size={16}/> 添加
+            </span>
+          </button>
         )) : (
           <div className="flex flex-col items-center justify-center py-20 text-gray-400 space-y-2">
             <ShoppingBag size={48} strokeWidth={1} />
