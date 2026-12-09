@@ -12,7 +12,7 @@ interface PaymentCandidate {
 }
 
 interface PaymentCaptureBridge {
-  isAccessibilityEnabled(): Promise<{ enabled: boolean }>;
+  isAccessibilityEnabled(): Promise<{ enabled: boolean; connected?: boolean }>;
   openAccessibilitySettings(): Promise<void>;
   canDrawOverlays(): Promise<{ allowed: boolean }>;
   openOverlaySettings(): Promise<void>;
@@ -26,6 +26,7 @@ const PaymentCapture = registerPlugin<PaymentCaptureBridge>('PaymentCapture');
 const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandidate) => void }> = ({ onOpenBookkeeping }) => {
   const [native, setNative] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [serviceConnected, setServiceConnected] = useState(false);
   const [overlayAllowed, setOverlayAllowed] = useState(false);
   const [events, setEvents] = useState<PaymentCandidate[]>([]);
   const [expanded, setExpanded] = useState(true);
@@ -37,6 +38,7 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
       const permission = await PaymentCapture.isAccessibilityEnabled();
       const overlay = await PaymentCapture.canDrawOverlays();
       setEnabled(permission.enabled);
+      setServiceConnected(permission.connected === true);
       setOverlayAllowed(overlay.allowed);
       if (permission.enabled) {
         const result = await PaymentCapture.getPendingEvents();
@@ -72,7 +74,7 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
         <button type="button" onClick={() => setExpanded(value => !value)} className="w-full flex items-center justify-between px-4 py-3 text-left">
           <span className="font-bold text-sm text-gray-900">FruitPro 自动收款检测</span>
           <span className={`text-xs font-bold ${enabled && overlayAllowed ? 'text-emerald-600' : 'text-amber-600'}`}>
-            {enabled && overlayAllowed ? `已开启 · 待核对 ${events.length} 笔` : '还差一步权限设置'}
+            {enabled && overlayAllowed ? `后台已连接 · 待核对 ${events.length} 笔` : '还差一步权限设置'}
           </span>
         </button>
         {expanded && (
@@ -81,6 +83,11 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
               <>
                 <p className="text-xs text-gray-600">先开启无障碍权限，FruitPro 才能识别微信和支付宝的收款成功页面。</p>
                 <button type="button" onClick={() => void PaymentCapture.openAccessibilitySettings()} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">开启无障碍权限</button>
+              </>
+            ) : !serviceConnected ? (
+              <>
+                <p className="text-xs text-amber-700">系统显示无障碍权限已开启，但 FruitPro 识别服务当前未连接。此时不会在后台识别；请重新关闭并开启该服务，若仍反复断开，需要检查手机的后台运行/自启动限制。</p>
+                <button type="button" onClick={() => void PaymentCapture.openAccessibilitySettings()} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">检查识别服务</button>
               </>
             ) : !overlayAllowed ? (
               <>
