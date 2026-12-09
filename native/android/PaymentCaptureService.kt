@@ -33,9 +33,7 @@ class PaymentCaptureService : AccessibilityService() {
     companion object {
         private const val PREFS = "fruitpro_payment_capture"
         private const val KEY_EVENTS = "pending_events"
-        private val ALLOWED_PACKAGES = setOf("com.tencent.mm", "com.eg.android.AlipayGphone")
-        private val INCOMING_MARKERS = listOf("收款成功", "收款到账", "收款到账通知", "收款金额", "收到转账", "你收到了", "你已收款", "已收款", "资金已存入零钱", "到账金额")
-        private val AMOUNT_REGEX = Regex("(?:¥|￥|CNY|RMB)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*元")
+        private val ALLOWED_PACKAGES = ReceiptTextParser.allowedPackages
     }
 
     private var windowManager: WindowManager? = null
@@ -73,13 +71,7 @@ class PaymentCaptureService : AccessibilityService() {
             recordDiagnostic("识别已暂停", sourcePackage, eventType, null, 0, false, false)
             return
         }
-        if (eventType !in setOf(
-                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
-                AccessibilityEvent.TYPE_VIEW_SCROLLED
-            )
-        ) {
+        if (!ReceiptTextParser.isSupportedEventType(eventType)) {
             recordDiagnostic("收到事件但类型未监听", sourcePackage, eventType, null, 0, false, false)
             return
         }
@@ -99,22 +91,20 @@ class PaymentCaptureService : AccessibilityService() {
             recordDiagnostic("活动窗口包名不匹配", sourcePackage, eventType, rootPackage, pageText.length, false, false)
             return
         }
-        val marker = INCOMING_MARKERS.firstOrNull { pageText.contains(it) }
-        val amountMatch = AMOUNT_REGEX.find(pageText)
-        if (marker == null || amountMatch == null) {
+        val parsed = ReceiptTextParser.parse(sourcePackage, pageText)
+        if (parsed == null) {
+            val markerFound = ReceiptTextParser.findMarker(pageText) != null
+            val amountFound = ReceiptTextParser.findAmount(pageText) != null
             recordDiagnostic(
-                if (marker == null && amountMatch == null) "页面文本未匹配收款标记和金额"
-                else if (marker == null) "读到页面文本，但未匹配收款标记"
-                else "读到收款标记，但未解析到金额",
-                sourcePackage, eventType, rootPackage, pageText.length, marker != null, amountMatch != null
+                if (!markerFound && !amountFound) "页面文本未匹配收款标记和金额"
+                else if (!markerFound) "读到页面文本，但未匹配收款标记"
+                else "读到收款标记，但未解析到有效金额",
+                sourcePackage, eventType, rootPackage, pageText.length, markerFound, amountFound
             )
             return
         }
-        val amountText = amountMatch.groupValues[1].ifBlank { amountMatch.groupValues[2] }
-        val amount = amountText.replace(",", "").toBigDecimalOrNull() ?: run {
-            recordDiagnostic("金额格式转换失败", sourcePackage, eventType, rootPackage, pageText.length, true, true)
-            return
-        }
+        val marker = parsed.marker
+        val amount = parsed.amount
         recordDiagnostic("收款页面和金额均已匹配", sourcePackage, eventType, rootPackage, pageText.length, true, true)
         if (amount <= java.math.BigDecimal.ZERO) return
 
@@ -122,19 +112,11 @@ class PaymentCaptureService : AccessibilityService() {
         // Accessibility emits many content-changed callbacks while one receipt remains visible.
         // Avoid hashing the whole page: clocks, animations and node order can change its hash.
         // Prefer a transaction identifier; otherwise debounce the same receipt signature.
-        val transactionId = Regex("(?:交易单号|交易号|流水号)\\s*[:：]?\\s*([A-Za-z0-9-]{8,})")
-            .find(pageText)?.groupValues?.get(1)
-        val receiptTime = Regex("(?:转账时间|收款时间|交易时间)?\\s*(20[0-9]{2}年)?[0-9]{1,2}月[0-9]{1,2}日\\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?")
-            .find(pageText)?.value?.replace(Regex("\\s+"), "")
         val now = System.currentTimeMillis()
-        val receiptFingerprint = when {
-            !transactionId.isNullOrBlank() -> "$sourcePackage|$transactionId"
-            !receiptTime.isNullOrBlank() -> "$sourcePackage|$marker|${amount.stripTrailingZeros().toPlainString()}|$receiptTime"
-            else -> "$sourcePackage|$marker|${amount.stripTrailingZeros().toPlainString()}"
-        }
+        val receiptFingerprint = ReceiptTextParser.fingerprint(sourcePackage, parsed)
         val previousFingerprint = prefs.getString("last_receipt_fingerprint", null)
         val previousTime = prefs.getLong("last_receipt_fingerprint_time", 0L)
-        val debounceMs = if (receiptTime.isNullOrBlank() && transactionId.isNullOrBlank()) 2500L else 30000L
+        val debounceMs = ReceiptTextParser.debounceWindowMs(parsed)
         if (receiptFingerprint == previousFingerprint && now - previousTime < debounceMs) return
 
         prefs.edit()
