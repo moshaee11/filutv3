@@ -39,10 +39,23 @@ fs.copyFileSync(path.join(root, 'native/android/res/xml/payment_capture_accessib
 
 const manifestPath = path.join(androidRoot, 'app/src/main/AndroidManifest.xml');
 let manifest = fs.readFileSync(manifestPath, 'utf8');
-if (!manifest.includes('android.permission.SYSTEM_ALERT_WINDOW')) {
-  manifest = manifest.replace('<application', '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <application');
-  fs.writeFileSync(manifestPath, manifest);
+const requiredPermissions = [
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.POST_NOTIFICATIONS'
+];
+for (const permission of requiredPermissions) {
+  if (!manifest.includes(permission)) {
+    manifest = manifest.replace('<application', `    <uses-permission android:name="${permission}" />\\n    <application`);
+  }
 }
+if (!manifest.includes('PaymentCaptureControlReceiver')) {
+  manifest = manifest.replace('</application>', `        <receiver
+            android:name="com.fruitpro.test.capture.PaymentCaptureControlReceiver"
+            android:enabled="true"
+            android:exported="false" />
+    </application>`);
+}
+fs.writeFileSync(manifestPath, manifest);
 if (!manifest.includes('com.fruitpro.test.capture.PaymentCaptureService')) {
   const service = `
         <service
