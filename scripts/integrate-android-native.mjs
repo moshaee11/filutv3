@@ -32,6 +32,18 @@ const captureRoot = path.join(javaRoot, 'capture');
 fs.mkdirSync(captureRoot, { recursive: true });
 fs.copyFileSync(path.join(root, 'native/android/PaymentCaptureService.kt'), path.join(captureRoot, 'PaymentCaptureService.kt'));
 fs.copyFileSync(path.join(root, 'native/android/PaymentCapturePlugin.kt'), path.join(captureRoot, 'PaymentCapturePlugin.kt'));
+fs.copyFileSync(path.join(root, 'native/android/ReceiptTextParser.kt'), path.join(captureRoot, 'ReceiptTextParser.kt'));
+
+const testRoot = path.join(androidRoot, 'app/src/test/java/com/fruitpro/test/capture');
+fs.mkdirSync(testRoot, { recursive: true });
+fs.copyFileSync(path.join(root, 'native/android/test/ReceiptTextParserTest.kt'), path.join(testRoot, 'ReceiptTextParserTest.kt'));
+
+let testGradle = fs.readFileSync(appGradlePath, 'utf8');
+if (!testGradle.includes("junit:junit")) {
+  testGradle = testGradle.replace(/dependencies\\s*\\{/, match => match + "\\n    testImplementation 'junit:junit:4.13.2'");
+  fs.writeFileSync(appGradlePath, testGradle);
+}
+
 
 const xmlRoot = path.join(androidRoot, 'app/src/main/res/xml');
 fs.mkdirSync(xmlRoot, { recursive: true });
