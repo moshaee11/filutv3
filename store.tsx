@@ -297,6 +297,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addOrder = (o: Order) => {
     setData(prev => {
+      // One captured payment event can be linked to only one order.
+      if (o.paymentCaptureEventId && prev.orders.some(existing => existing.paymentCaptureEventId === o.paymentCaptureEventId)) {
+        return prev;
+      }
       const newProducts = prev.products.map(p => {
         const item = o.items.find(i => i.productId === p.id);
         if (item) {
