@@ -6,15 +6,27 @@ import { Search, ShoppingBag, X, ArrowLeft, Check, Delete, PlusCircle, UserPlus,
 import Keypad from './Keypad';
 import { preciseCalc, generateOrderNo } from '../utils';
 
+interface CapturedPayment {
+  id: string;
+  sourceApp: string;
+  amount: string;
+  detectedAt: number;
+  marker: string;
+  status: string;
+  captureMethod: string;
+}
+
 interface BillingViewProps {
   onBackToHome?: () => void;
+  paymentEvent?: CapturedPayment | null;
+  onPaymentLinked?: (eventId: string, orderId: string) => void;
 }
 
 let sessionOrderDate = '';
 let sessionOrderTime = '';
 let sessionIsManualDateTime = false;
 
-const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
+const BillingView: React.FC<BillingViewProps> = ({ onBackToHome, paymentEvent, onPaymentLinked }) => {
   const { data, addOrder, addCustomer } = useApp();
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -113,6 +125,15 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
     extraFee: '0',
     payee: data.payees[0] || ''
   });
+
+  // A captured receipt prefills only its own payment channel; it does not choose a customer or create an order.
+  useEffect(() => {
+    if (!paymentEvent) return;
+    const method = paymentEvent.sourceApp === 'WECHAT' ? PaymentMethod.WECHAT :
+      paymentEvent.sourceApp === 'ALIPAY' ? PaymentMethod.ALIPAY : null;
+    if (!method) return;
+    setPaymentInfo(prev => ({ ...prev, method, received: paymentEvent.amount }));
+  }, [paymentEvent?.id]);
 
   const resetBilling = () => {
     setCart([]);
@@ -339,14 +360,26 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
       setIsRounding(false);
       setActiveField('received');
     } else if (method === PaymentMethod.MIXED) {
-      setPaymentInfo(prev => ({ ...prev, method, received: '0' }));
+      const capturedMethod = paymentEvent?.sourceApp === 'WECHAT' ? PaymentMethod.WECHAT :
+        paymentEvent?.sourceApp === 'ALIPAY' ? PaymentMethod.ALIPAY : null;
+      setPaymentInfo(prev => ({
+        ...prev,
+        method,
+        received: '0',
+        mixedPayments: {
+          ...prev.mixedPayments,
+          ...(capturedMethod && paymentEvent ? { [capturedMethod]: paymentEvent.amount } : {})
+        }
+      }));
       setIsRounding(false);
-      setActiveField('mixed_WECHAT');
+      setActiveField(capturedMethod ? `mixed_${capturedMethod}` : 'mixed_WECHAT');
     } else {
       setPaymentInfo(prev => ({ 
         ...prev, 
         method, 
-        received: estimatedReceivable.toString() 
+        received: paymentEvent && ((method === PaymentMethod.WECHAT && paymentEvent.sourceApp === 'WECHAT') || (method === PaymentMethod.ALIPAY && paymentEvent.sourceApp === 'ALIPAY'))
+          ? paymentEvent.amount
+          : estimatedReceivable.toString() 
       }));
       setActiveField('received');
     }
@@ -354,6 +387,18 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
 
   const handleFinishOrder = () => {
     if (cart.length === 0) return;
+
+    if (paymentEvent) {
+      const capturedMethod = paymentEvent.sourceApp === 'WECHAT' ? PaymentMethod.WECHAT : PaymentMethod.ALIPAY;
+      const channelAmount = paymentInfo.method === PaymentMethod.MIXED
+        ? (parseFloat(paymentInfo.mixedPayments[capturedMethod]) || 0)
+        : paymentInfo.method === capturedMethod ? receivedVal : 0;
+      const capturedAmount = parseFloat(paymentEvent.amount) || 0;
+      if (Math.abs(channelAmount - capturedAmount) > 0.009) {
+        alert(`这笔识别收款为 ¥${capturedAmount}，请保留对应的${capturedMethod === PaymentMethod.WECHAT ? '微信' : '支付宝'}金额不变后再保存。`);
+        return;
+      }
+    }
     
     if (!isRounding && receivedVal < estimatedReceivable && selectedCustomerId === 'guest') {
       alert('❌ 散客不能欠款！\n\n请选择具体客户，或者开启“抹零”将剩余金额免除。');
@@ -383,10 +428,12 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome }) => {
       payee: paymentInfo.payee,
       createdAt: validDate.toISOString(),
       status: OrderStatus.ACTIVE,
-      note: orderNote // Save Note
+      note: orderNote, // Save Note
+      paymentCaptureEventId: paymentEvent?.id
     };
 
     addOrder(order);
+    if (paymentEvent) onPaymentLinked?.(paymentEvent.id, order.id);
     setCheckoutStep('success');
   };
 
