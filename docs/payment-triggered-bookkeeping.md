@@ -148,3 +148,12 @@ Android 通知监听只能读取系统实际发出的通知。部分扫码收款
 **当前仍未完成：** 仓库尚无生成的 `android/` 原生工程；原生服务还未注册进 APK，前端也尚未调用桥接插件。因此目前没有可安装 APK，也没有真实手机识别结果。下一步是生成 Capacitor Android 工程、集成原生服务与前端权限/待核对界面，再构建 APK 做真机测试。
 
 原型只保存金额、来源、时间、命中关键词和待核对状态，不保存整页屏幕文本；候选事件不会自动入账。当前规则只是起点，不能视为已达到咔皮的识别准确率。
+
+
+### 后续工程提交（同日）
+
+- 新增 `components/PaymentCapturePanel.tsx` 并挂载到 `App.tsx`：在原生 Android App 中显示无障碍权限状态与本机待核对候选金额；普通网页端不显示。
+- 新增 `scripts/integrate-android-native.mjs`：在 Capacitor Android 工程生成后，复制 Kotlin 服务/插件、写入服务声明和注册 Capacitor 插件。
+- 新增 `.github/workflows/android-debug.yml`：自动生成 Android 工程、集成原生代码并尝试构建 debug APK。
+- GitHub Actions 构建已触发，当前状态为进行中；在构建结束前不能声称 APK 已成功生成。
+- 前端面板当前仅展示识别候选，不提供正式入账或欠款修改按钮；需待真机验证和订单分配逻辑完成后再开放。
