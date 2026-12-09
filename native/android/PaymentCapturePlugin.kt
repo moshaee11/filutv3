@@ -95,6 +95,10 @@ call.resolve(JSObject().put("enabled", enabled).put("connected", serviceConnecte
             .put("at", prefs.getLong("diag_at", 0L))
             .put("captureEnabled", prefs.getBoolean("capture_enabled", true))
             .put("serviceConnected", prefs.getBoolean("service_connected", false))
+            .put("detail", prefs.getString("diag_detail", ""))
+            .put("serviceFlags", prefs.getInt("diag_service_flags", 0))
+            .put("serviceEventTypes", prefs.getInt("diag_service_event_types", 0))
+            .put("serviceConfigError", prefs.getString("diag_service_config_error", ""))
         call.resolve(result)
     }
 
