@@ -6,6 +6,7 @@ import BusinessView from './components/BusinessView';
 import ManageView from './components/ManageView';
 import MeView from './components/MeView';
 import HomeView from './components/HomeView';
+import PaymentCapturePanel from './components/PaymentCapturePanel';
 import { Home, ClipboardList, Package, User, PlusCircle } from 'lucide-react';
 
 const App: React.FC = () => {
@@ -42,6 +43,7 @@ const App: React.FC = () => {
 
   return (
     <AppProvider>
+      <PaymentCapturePanel />
       <div className="flex flex-col min-h-screen bg-gray-50">
         <main className="flex-1 overflow-hidden">
           {renderView()}
