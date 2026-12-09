@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { AppData, Product, Order, Customer, Batch, PricingMode, PaymentMethod, ExtraFeeItem, Repayment, Expense, OrderStatus, ProductTemplate, PendingOrder } from './types';
 import { preciseCalc, downloadJSON } from './utils';
 
@@ -13,7 +13,7 @@ interface AppContextType {
   updateProduct: (p: Product) => void;
   deleteProduct: (id: string) => void;
   adjustStock: (productId: string, newQty: number, newWeight: number, newInitialQty: number, newInitialWeight: number) => void;
-  addOrder: (o: Order) => void;
+  addOrder: (o: Order) => boolean;
   cancelOrder: (id: string) => void;
   deleteOrder: (id: string) => void;
   updateOrder: (id: string, updates: Partial<Order>) => void;
@@ -150,6 +150,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [serverUrl, setServerUrlState] = useState(localStorage.getItem(SERVER_URL_KEY) || '');
+  const processedCaptureIdsRef = useRef<Set<string>>(new Set());
   const [data, setData] = useState<AppData>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -295,9 +296,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       alert(`✅ 归档成功！\n已将 ${cutoffDate.toLocaleDateString()} 之前的数据导出并清理。\n请妥善保管下载的文件。`);
   };
 
-  const addOrder = (o: Order) => {
+  const addOrder = (o: Order): boolean => {
+    // Synchronous guard: a rapid double tap must not enqueue the same captured receipt twice.
+    if (o.paymentCaptureEventId) {
+      if (processedCaptureIdsRef.current.has(o.paymentCaptureEventId) ||
+          data.orders.some(existing => existing.paymentCaptureEventId === o.paymentCaptureEventId)) {
+        return false;
+      }
+      processedCaptureIdsRef.current.add(o.paymentCaptureEventId);
+    }
     setData(prev => {
-      // One captured payment event can be linked to only one order.
+      // Re-check against the latest state before touching stock, debt or orders.
       if (o.paymentCaptureEventId && prev.orders.some(existing => existing.paymentCaptureEventId === o.paymentCaptureEventId)) {
         return prev;
       }
@@ -333,6 +342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         orders: [o, ...prev.orders]
       };
     });
+    return true;
   };
 
   const cancelOrder = (id: string) => {
