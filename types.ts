@@ -90,6 +90,7 @@ export interface Order {
   createdAt: string;
   status: OrderStatus;
   note?: string;
+  paymentCaptureEventId?: string;
 }
 
 export interface Repayment {
