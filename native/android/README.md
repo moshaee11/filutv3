@@ -34,3 +34,13 @@ CI 更新：Android SDK 安装参数已改为逐行传入独立 package，并使
 CI 已改为在 runner 上直接调用 sdkmanager，并逐个传入 Android SDK package，绕过 setup-android action 的 packages 参数解析问题。
 
 集成脚本现已兼容 Capacitor 生成的 MainActivity.java 与 MainActivity.kt；本轮 CI 曾因只查找 Kotlin 文件而中断，修复后重新构建验证。
+
+
+## 后台状态通知与暂停控制（当前实现）
+
+- 无障碍服务连接后发布一条持续通知，显示“运行中 / 已暂停 / 未连接”。
+- 通知操作按钮可暂停或恢复候选收款识别；暂停不会删除已经捕获的待核对事件。
+- Android 13+ 需要允许 FruitPro 发送通知；可从应用内状态面板进入系统通知设置。
+- 服务每 5 秒更新一次本机心跳，应用内状态页以 15 秒有效期判断服务是否仍连接，避免只根据系统权限开关误报。
+- 这条通知由已连接的 AccessibilityService 发布，不等同于 Android 前台服务。手机厂商的后台策略和系统服务重启行为仍需在真实设备验证。
+- 同一个 paymentCaptureEventId 在订单写入入口同步拦截；被拦截时结算页不得显示开单成功。相同渠道、相同金额的短时间订单仍需用户确认，不能直接当成重复交易。
