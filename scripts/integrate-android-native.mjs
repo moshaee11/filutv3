@@ -27,7 +27,7 @@ if (!appGradle.includes("org.jetbrains.kotlin.android")) {
   fs.writeFileSync(appGradlePath, appGradle);
 }
 
-const javaRoot = path.join(androidRoot, 'app/src/main/java/com/fruitpro/app');
+const javaRoot = path.join(androidRoot, 'app/src/main/java/com/fruitpro/test');
 const captureRoot = path.join(javaRoot, 'capture');
 fs.mkdirSync(captureRoot, { recursive: true });
 fs.copyFileSync(path.join(root, 'native/android/PaymentCaptureService.kt'), path.join(captureRoot, 'PaymentCaptureService.kt'));
@@ -39,10 +39,10 @@ fs.copyFileSync(path.join(root, 'native/android/res/xml/payment_capture_accessib
 
 const manifestPath = path.join(androidRoot, 'app/src/main/AndroidManifest.xml');
 let manifest = fs.readFileSync(manifestPath, 'utf8');
-if (!manifest.includes('com.fruitpro.app.capture.PaymentCaptureService')) {
+if (!manifest.includes('com.fruitpro.test.capture.PaymentCaptureService')) {
   const service = `
         <service
-            android:name="com.fruitpro.app.capture.PaymentCaptureService"
+            android:name="com.fruitpro.test.capture.PaymentCaptureService"
             android:label="@string/payment_capture_accessibility_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
@@ -83,7 +83,7 @@ if (!activity.includes('PaymentCapturePlugin')) {
   if (mainActivity.endsWith('.java')) {
     activity = activity.replace(
       /import com\.getcapacitor\.BridgeActivity;/,
-      'import com.getcapacitor.BridgeActivity;\nimport com.fruitpro.app.capture.PaymentCapturePlugin;'
+      'import com.getcapacitor.BridgeActivity;\nimport com.fruitpro.test.capture.PaymentCapturePlugin;'
     );
     activity = activity.replace(
       /public class MainActivity extends BridgeActivity\s*\{/,
@@ -92,7 +92,7 @@ if (!activity.includes('PaymentCapturePlugin')) {
   } else {
     activity = activity.replace(
       /import com\.getcapacitor\.BridgeActivity/,
-      'import com.getcapacitor.BridgeActivity\nimport com.fruitpro.app.capture.PaymentCapturePlugin'
+      'import com.getcapacitor.BridgeActivity\nimport com.fruitpro.test.capture.PaymentCapturePlugin'
     );
     activity = activity.replace(
       /class MainActivity : BridgeActivity\(\)\s*\{/,
