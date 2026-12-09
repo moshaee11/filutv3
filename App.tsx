@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { registerPlugin } from '@capacitor/core';
 import { AppProvider } from './store';
 import BillingView from './components/BillingView';
 import BusinessView from './components/BusinessView';
@@ -9,10 +10,23 @@ import HomeView from './components/HomeView';
 import PaymentCapturePanel from './components/PaymentCapturePanel';
 import { Home, ClipboardList, Package, User, PlusCircle } from 'lucide-react';
 
+interface CapturedPayment {
+  id: string;
+  sourceApp: string;
+  amount: string;
+  detectedAt: number;
+  marker: string;
+  status: string;
+  captureMethod: string;
+}
+
+const PaymentCapture = registerPlugin<{ markEventLinked(options: { id: string; orderId: string }): Promise<void> }>('PaymentCapture');
+
 const App: React.FC = () => {
   const [activeView, setActiveView] = useState<'home' | 'billing' | 'business' | 'manage' | 'me'>('home');
   const [manageSubView, setManageSubView] = useState<string>('main');
   const [needsBackup, setNeedsBackup] = useState(false);
+  const [selectedPaymentEvent, setSelectedPaymentEvent] = useState<CapturedPayment | null>(null);
 
   useEffect(() => {
     const lastBackup = localStorage.getItem('LAST_BACKUP_TIME');
@@ -26,7 +40,11 @@ const App: React.FC = () => {
 
   const renderView = () => {
     switch (activeView) {
-      case 'billing': return <BillingView onBackToHome={() => setActiveView('home')} />;
+      case 'billing': return <BillingView onBackToHome={() => setActiveView('home')} paymentEvent={selectedPaymentEvent} onPaymentLinked={(eventId, orderId) => {
+        void PaymentCapture.markEventLinked({ id: eventId, orderId }).then(() => setSelectedPaymentEvent(null)).catch(() => {
+          // Keep the candidate selected if native acknowledgement fails; it remains recoverable in the inbox.
+        });
+      }} />;
       case 'business': return <BusinessView onGoToReconcile={() => { setManageSubView('reconcile'); setActiveView('manage'); }} />;
       case 'manage': return <ManageView initialSubView={manageSubView} onSubViewChange={setManageSubView} />;
       case 'me': return <MeView />;
@@ -43,7 +61,10 @@ const App: React.FC = () => {
 
   return (
     <AppProvider>
-      <PaymentCapturePanel onOpenBookkeeping={() => setActiveView('billing')} />
+      <PaymentCapturePanel onOpenBookkeeping={(event) => {
+        setSelectedPaymentEvent(event || null);
+        setActiveView('billing');
+      }} />
       <div className="flex flex-col min-h-screen bg-gray-50">
         <main className="flex-1 overflow-hidden">
           {renderView()}
