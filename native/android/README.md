@@ -27,3 +27,6 @@
 用户必须自行在系统设置中显式启用无障碍服务。服务只对列出的支付应用处理窗口事件；不要将无关聊天文本、密码、验证码或完整屏幕内容写入日志或服务器。
 
 构建环境修正：CI 显式安装 platform-tools、Android 35 平台和 Build Tools 35.0.0，避免旧版 `tools` SDK 包不存在导致初始化失败。
+
+
+CI 更新：Android SDK 安装参数已改为逐行传入独立 package，并使用 latest cmdline-tools，避免 sdkmanager 把逗号分隔值识别成单一不存在的包名。
