@@ -45,7 +45,7 @@ const requiredPermissions = [
 ];
 for (const permission of requiredPermissions) {
   if (!manifest.includes(permission)) {
-    manifest = manifest.replace('<application', `    <uses-permission android:name="${permission}" />\\n    <application`);
+    manifest = manifest.replace('<application', `    <uses-permission android:name="${permission}" />\n    <application`);
   }
 }
 if (!manifest.includes('PaymentCaptureControlReceiver')) {
