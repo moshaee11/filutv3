@@ -6,6 +6,7 @@ on:
     branches:
       - feature/payment-triggered-bookkeeping
     paths:
+      - '.github/workflows/android-debug.yml'
       - 'native/android/**'
       - 'scripts/integrate-android-native.mjs'
       - 'package.json'
