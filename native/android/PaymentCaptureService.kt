@@ -2,10 +2,16 @@ package com.fruitpro.test.capture
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -40,12 +46,14 @@ class PaymentCaptureService : AccessibilityService() {
             .putBoolean("service_connected", true)
             .putLong("service_connected_at", System.currentTimeMillis())
             .apply()
+        PaymentCaptureNotification.show(this, connected = true, enabled = captureEnabled())
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.packageName == null) return
         val sourcePackage = event.packageName.toString()
         if (sourcePackage !in ALLOWED_PACKAGES) return
+        if (!captureEnabled()) return
         if (event.eventType !in setOf(
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
@@ -102,6 +110,8 @@ class PaymentCaptureService : AccessibilityService() {
         }
         showPaymentOverlay(id, if (source == "WECHAT") "微信" else "支付宝", amount.toPlainString())
     }
+
+    private fun captureEnabled(): Boolean = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("capture_enabled", true)
 
     private fun showPaymentOverlay(id: String, source: String, amount: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
@@ -226,6 +236,7 @@ class PaymentCaptureService : AccessibilityService() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("service_connected", false)
             .apply()
+        PaymentCaptureNotification.show(this, connected = false, enabled = captureEnabled())
         return super.onUnbind(intent)
     }
 
@@ -234,6 +245,83 @@ class PaymentCaptureService : AccessibilityService() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("service_connected", false)
             .apply()
+        PaymentCaptureNotification.show(this, connected = false, enabled = captureEnabled())
         super.onDestroy()
+    }
+}
+
+/** Persistent notification with direct pause/resume actions. */
+object PaymentCaptureNotification {
+    const val ACTION_PAUSE = "com.fruitpro.test.capture.PAUSE"
+    const val ACTION_RESUME = "com.fruitpro.test.capture.RESUME"
+    private const val CHANNEL_ID = "fruitpro_payment_capture_status"
+    private const val NOTIFICATION_ID = 7319
+    private const val PREFS = "fruitpro_payment_capture"
+
+    fun show(context: Context, connected: Boolean, enabled: Boolean) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "FruitPro 自动记账状态", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "显示收款识别服务状态和快捷控制"
+                    setShowBadge(false)
+                }
+            )
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val contentIntent = launch?.let {
+            PendingIntent.getActivity(
+                context, 7318, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+        val action = if (enabled) ACTION_PAUSE else ACTION_RESUME
+        val actionTitle = if (enabled) "暂停自动记账" else "开启自动记账"
+        val broadcast = PendingIntent.getBroadcast(
+            context, if (enabled) 7320 else 7321,
+            Intent(context, PaymentCaptureControlReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = when {
+            !connected -> "FruitPro 自动记账未连接"
+            enabled -> "FruitPro 自动记账运行中"
+            else -> "FruitPro 自动记账已暂停"
+        }
+        val detail = when {
+            !connected -> "请检查无障碍服务是否已开启"
+            enabled -> "正在监听微信、支付宝收款"
+            else -> "收款识别已暂停，点击可恢复"
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(context, CHANNEL_ID) else Notification.Builder(context)
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setContentTitle(title)
+            .setContentText(detail)
+            .setStyle(Notification.BigTextStyle().bigText(detail))
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_media_pause, actionTitle, broadcast)
+            .build()
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+}
+
+class PaymentCaptureControlReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val prefs = context.getSharedPreferences("fruitpro_payment_capture", Context.MODE_PRIVATE)
+        val enabled = when (intent?.action) {
+            PaymentCaptureNotification.ACTION_PAUSE -> false
+            PaymentCaptureNotification.ACTION_RESUME -> true
+            else -> return
+        }
+        prefs.edit().putBoolean("capture_enabled", enabled).apply()
+        val connected = prefs.getBoolean("service_connected", false)
+        PaymentCaptureNotification.show(context, connected, enabled)
     }
 }
