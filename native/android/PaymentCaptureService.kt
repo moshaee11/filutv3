@@ -66,27 +66,56 @@ class PaymentCaptureService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.packageName == null) return
         val sourcePackage = event.packageName.toString()
+        val eventType = event.eventType
         if (sourcePackage !in ALLOWED_PACKAGES) return
-        if (!captureEnabled()) return
-        if (event.eventType !in setOf(
+        recordDiagnostic("收到应用事件", sourcePackage, eventType, null, 0, false, false)
+        if (!captureEnabled()) {
+            recordDiagnostic("识别已暂停", sourcePackage, eventType, null, 0, false, false)
+            return
+        }
+        if (eventType !in setOf(
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
                 AccessibilityEvent.TYPE_VIEW_SCROLLED
             )
-        ) return
+        ) {
+            recordDiagnostic("收到事件但类型未监听", sourcePackage, eventType, null, 0, false, false)
+            return
+        }
 
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != sourcePackage) return
+        val root = rootInActiveWindow
+        if (root == null) {
+            recordDiagnostic("事件已收到，但活动窗口为空", sourcePackage, eventType, null, 0, false, false)
+            return
+        }
+        val rootPackage = root.packageName?.toString()
         val texts = mutableListOf<String>()
         collectText(root, texts, 0)
         event.text?.forEach { value -> value?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add) }
         event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add)
         val pageText = texts.joinToString("\\n").take(16000)
-        val marker = INCOMING_MARKERS.firstOrNull { pageText.contains(it) } ?: return
-        val amountMatch = AMOUNT_REGEX.find(pageText) ?: return
+        if (rootPackage != sourcePackage) {
+            recordDiagnostic("活动窗口包名不匹配", sourcePackage, eventType, rootPackage, pageText.length, false, false)
+            return
+        }
+        val marker = INCOMING_MARKERS.firstOrNull { pageText.contains(it) }
+        val amountMatch = AMOUNT_REGEX.find(pageText)
+        if (marker == null || amountMatch == null) {
+            recordDiagnostic(
+                if (marker == null && amountMatch == null) "页面文本未匹配收款标记和金额"
+                else if (marker == null) "读到页面文本，但未匹配收款标记"
+                else "读到收款标记，但未解析到金额",
+                sourcePackage, eventType, rootPackage, pageText.length, marker != null, amountMatch != null
+            )
+            return
+        }
         val amountText = amountMatch.groupValues[1].ifBlank { amountMatch.groupValues[2] }
-        val amount = amountText.replace(",", "").toBigDecimalOrNull() ?: return
+        val amount = amountText.replace(",", "").toBigDecimalOrNull() ?: run {
+            recordDiagnostic("金额格式转换失败", sourcePackage, eventType, rootPackage, pageText.length, true, true)
+            return
+        }
+        recordDiagnostic("收款页面和金额均已匹配", sourcePackage, eventType, rootPackage, pageText.length, true, true)
         if (amount <= java.math.BigDecimal.ZERO) return
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -133,6 +162,22 @@ class PaymentCaptureService : AccessibilityService() {
             prefs.edit().putString(KEY_EVENTS, array.toString()).apply()
         }
         showPaymentOverlay(id, if (source == "WECHAT") "微信" else "支付宝", amount.toPlainString())
+    }
+
+    private fun recordDiagnostic(
+        reason: String, sourcePackage: String, eventType: Int, rootPackage: String?,
+        textLength: Int, markerFound: Boolean, amountFound: Boolean
+    ) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("diag_reason", reason)
+            .putString("diag_source_package", sourcePackage)
+            .putInt("diag_event_type", eventType)
+            .putString("diag_root_package", rootPackage ?: "空")
+            .putInt("diag_text_length", textLength)
+            .putBoolean("diag_marker_found", markerFound)
+            .putBoolean("diag_amount_found", amountFound)
+            .putLong("diag_at", System.currentTimeMillis())
+            .apply()
     }
 
     private fun captureEnabled(): Boolean = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("capture_enabled", true)
