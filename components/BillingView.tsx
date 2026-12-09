@@ -390,10 +390,26 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome, paymentEvent, o
 
     if (paymentEvent) {
       const capturedMethod = paymentEvent.sourceApp === 'WECHAT' ? PaymentMethod.WECHAT : PaymentMethod.ALIPAY;
+      const capturedAmount = parseFloat(paymentEvent.amount) || 0;
+      const alreadyUsed = data.orders.some(order => order.paymentCaptureEventId === paymentEvent.id);
+      if (alreadyUsed) {
+        alert('这笔收款识别记录已经关联过账单，系统已阻止重复记账。');
+        return;
+      }
+      const possibleDuplicate = data.orders.find(order => {
+        const elapsed = Date.now() - new Date(order.createdAt).getTime();
+        if (elapsed < 0 || elapsed > 5 * 60 * 1000) return false;
+        const existingChannelAmount = order.paymentMethod === PaymentMethod.MIXED
+          ? (order.mixedPayments || []).filter(item => item.method === capturedMethod).reduce((sum, item) => sum + Number(item.amount || 0), 0)
+          : order.paymentMethod === capturedMethod ? Number(order.receivedAmount || 0) : 0;
+        return existingChannelAmount > 0 && Math.abs(existingChannelAmount - capturedAmount) < 0.01;
+      });
+      if (possibleDuplicate && !window.confirm(
+        `检测到疑似重复收款：最近 5 分钟内已有账单记录同一渠道、同一金额（¥${capturedAmount.toFixed(2)}）。\n\n如果这是另一笔真实收款，选择“确定”继续；如果是重复识别，选择“取消”。`
+      )) return;
       const channelAmount = paymentInfo.method === PaymentMethod.MIXED
         ? (parseFloat(paymentInfo.mixedPayments[capturedMethod]) || 0)
         : paymentInfo.method === capturedMethod ? receivedVal : 0;
-      const capturedAmount = parseFloat(paymentEvent.amount) || 0;
       if (Math.abs(channelAmount - capturedAmount) > 0.009) {
         alert(`这笔识别收款为 ¥${capturedAmount}，请保留对应的${capturedMethod === PaymentMethod.WECHAT ? '微信' : '支付宝'}金额不变后再保存。`);
         return;
