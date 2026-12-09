@@ -27,8 +27,10 @@ class PaymentCapturePlugin : Plugin() {
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         )?.split(':')?.any { TextUtils.equals(it, expected) } == true
-        val serviceConnected = context.getSharedPreferences("fruitpro_payment_capture", 0)
-            .getBoolean("service_connected", false)
+        val statusPrefs = context.getSharedPreferences("fruitpro_payment_capture", 0)
+        val heartbeatAt = statusPrefs.getLong("service_heartbeat_at", 0L)
+        val serviceConnected = statusPrefs.getBoolean("service_connected", false) &&
+            System.currentTimeMillis() - heartbeatAt < 15000L
         val captureEnabled = context.getSharedPreferences("fruitpro_payment_capture", 0)
     .getBoolean("capture_enabled", true)
 val notificationAllowed = android.os.Build.VERSION.SDK_INT < 33 ||
