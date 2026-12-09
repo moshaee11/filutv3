@@ -48,7 +48,7 @@ class PaymentCapturePlugin : Plugin() {
         val stored = JSONArray(prefs.getString("pending_events", "[]") ?: "[]")
         val events = JSArray()
         for (i in 0 until stored.length()) events.put(JSObject(stored.getJSONObject(i).toString()))
-        call.resolve(JSObject().put("events", events).put("selectedEventId", prefs.getString("selected_event_id", null)))
+        val selectedId = prefs.getString("selected_event_id", null)\n        prefs.edit().remove("selected_event_id").apply()\n        call.resolve(JSObject().put("events", events).put("selectedEventId", selectedId))
     }
 
     @PluginMethod
