@@ -114,7 +114,7 @@ class PaymentCaptureService : AccessibilityService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "$source收款已识别"
+            text = "${source}收款已识别"
             setTextColor(0xFF62E6B5.toInt())
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
