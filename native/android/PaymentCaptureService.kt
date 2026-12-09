@@ -102,21 +102,35 @@ class PaymentCaptureService : AccessibilityService() {
             return
         }
 
+        // Capture event-owned data immediately; AccessibilityEvent must not be
+        // retained past this callback. Retry target-window reads after UI transition.
+        val eventTexts = mutableListOf<String>()
+        var sourcePresent = false
+        try {
+            event.source?.let { node ->
+                sourcePresent = true
+                collectText(node, eventTexts, 0)
+            }
+        } catch (_: Exception) { }
+        event.text?.forEach { value -> value?.toString()?.takeIf { it.isNotBlank() }?.let(eventTexts::add) }
+        event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(eventTexts::add)
+        processSnapshot(sourcePackage, eventType, eventTexts, sourcePresent, 0)
+    }
+
+    private fun processSnapshot(
+        sourcePackage: String,
+        eventType: Int,
+        baseTexts: List<String>,
+        sourcePresent: Boolean,
+        attempt: Int
+    ) {
         // Do not rely on rootInActiveWindow alone: WeChat can dispatch a valid
         // accessibility event while the active window root is temporarily null.
         // The event source and event payload may still contain the receipt text.
         val texts = mutableListOf<String>()
         var matchedRootPackage: String? = null
-        try {
-            event.source?.let { sourceNode ->
-                // event.source belongs to this event's originating package. Do not
-                // discard it just because an OEM returns a null node packageName.
-                matchedRootPackage = sourceNode.packageName?.toString() ?: sourcePackage
-                collectText(sourceNode, texts, 0)
-            }
-        } catch (_: Exception) { }
-        event.text?.forEach { value -> value?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add) }
-        event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add)
+        texts.addAll(baseTexts)
+
 
         try {
             val activeRoot = rootInActiveWindow
@@ -157,14 +171,27 @@ class PaymentCaptureService : AccessibilityService() {
                 if (rootPackage == null) "事件已收到，但事件源和活动窗口均无可读节点"
                 else "已取得微信窗口，但窗口节点没有可读文本",
                 sourcePackage, eventType, rootPackage, 0, false, false,
-                "source=${event.source != null};eventText=${event.text?.size ?: 0};activeRoot=${runCatching { rootInActiveWindow != null }.getOrDefault(false)};windows=${windowCount};${windowSummary.joinToString("|")};flags=${runCatching { serviceInfo.flags }.getOrDefault(-1)};configError=${getSharedPreferences(PREFS, MODE_PRIVATE).getString("diag_service_config_error", "")}"
+                "source=${sourcePresent};eventText=${event.text?.size ?: 0};activeRoot=${activeRootPackage ?: "null"};windows=${windowCount};${windowSummary.joinToString("|")};flags=${runCatching { serviceInfo.flags }.getOrDefault(-1)};configError=${getSharedPreferences(PREFS, MODE_PRIVATE).getString("diag_service_config_error", "")}"
             )
+            if (attempt < 3) {
+                val delays = longArrayOf(120L, 300L, 650L)
+                heartbeatHandler.postDelayed({
+                    processSnapshot(sourcePackage, eventType, baseTexts, sourcePresent, attempt + 1)
+                }, delays[attempt])
+            }
             return
         }
         val parsed = ReceiptTextParser.parse(sourcePackage, pageText)
         if (parsed == null) {
             val markerFound = ReceiptTextParser.findMarker(pageText) != null
             val amountFound = ReceiptTextParser.findAmount(pageText) != null
+            if (attempt < 3) {
+                val delays = longArrayOf(120L, 300L, 650L)
+                heartbeatHandler.postDelayed({
+                    processSnapshot(sourcePackage, eventType, baseTexts, sourcePresent, attempt + 1)
+                }, delays[attempt])
+                return
+            }
             recordDiagnostic(
                 if (!markerFound && !amountFound) "页面文本未匹配收款标记和金额"
                 else if (!markerFound) "读到页面文本，但未匹配收款标记"
