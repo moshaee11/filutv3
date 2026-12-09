@@ -129,12 +129,14 @@ class PaymentCaptureService : AccessibilityService() {
         // The event source and event payload may still contain the receipt text.
         val texts = mutableListOf<String>()
         var matchedRootPackage: String? = null
+        var activeRootPackage: String? = null
         texts.addAll(baseTexts)
 
 
         try {
             val activeRoot = rootInActiveWindow
-            if (activeRoot != null && activeRoot.packageName?.toString() == sourcePackage) {
+            activeRootPackage = activeRoot?.packageName?.toString()
+            if (activeRoot != null && activeRootPackage == sourcePackage) {
                 matchedRootPackage = sourcePackage
                 collectText(activeRoot, texts, 0)
             }
@@ -154,8 +156,8 @@ class PaymentCaptureService : AccessibilityService() {
                     windowSummary.add("type=${window.type},pkg=${windowPackage ?: "null"},root=${windowRoot != null}")
                     // Null packageName occurs on some OEM accessibility wrappers.
                     // The event itself is already allow-listed to WeChat/Alipay.
-                    if (windowRoot != null && (windowPackage == sourcePackage || windowPackage == null)) {
-                        matchedRootPackage = windowPackage ?: sourcePackage
+                    if (windowRoot != null && windowPackage == sourcePackage) {
+                        matchedRootPackage = sourcePackage
                         collectText(windowRoot, texts, 0)
                     }
                 }
@@ -171,7 +173,7 @@ class PaymentCaptureService : AccessibilityService() {
                 if (rootPackage == null) "事件已收到，但事件源和活动窗口均无可读节点"
                 else "已取得微信窗口，但窗口节点没有可读文本",
                 sourcePackage, eventType, rootPackage, 0, false, false,
-                "source=${sourcePresent};eventText=${event.text?.size ?: 0};activeRoot=${activeRootPackage ?: "null"};windows=${windowCount};${windowSummary.joinToString("|")};flags=${runCatching { serviceInfo.flags }.getOrDefault(-1)};configError=${getSharedPreferences(PREFS, MODE_PRIVATE).getString("diag_service_config_error", "")}"
+                "source=${sourcePresent};eventText=${baseTexts.size};activeRoot=${activeRootPackage ?: "null"};windows=${windowCount};${windowSummary.joinToString("|")};flags=${runCatching { serviceInfo.flags }.getOrDefault(-1)};configError=${getSharedPreferences(PREFS, MODE_PRIVATE).getString("diag_service_config_error", "")}"
             )
             if (attempt < 3) {
                 val delays = longArrayOf(120L, 300L, 650L)
