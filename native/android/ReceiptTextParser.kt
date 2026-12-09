@@ -8,7 +8,7 @@ object ReceiptTextParser {
  private val txRegex=Regex("(?:交易单号|交易号|流水号)\\s*[:：]?\\s*([A-Za-z0-9-]{8,})")
  private val timeRegex=Regex("(?:转账时间|收款时间|交易时间)?\\s*(20[0-9]{2}年)?[0-9]{1,2}月[0-9]{1,2}日\\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?")
  fun isAllowedPackage(p:String?)=p in allowed
- fun isSupportedEventType(t:Int)=t in setOf(1,2,16,4096)
+ fun isSupportedEventType(t:Int)=t in setOf(16,32,2048,4096)
  fun findMarker(t:String)=markers.firstOrNull{t.contains(it)}
  fun findAmount(t:String):BigDecimal? { val m=amountRegex.find(t)?:return null; return m.groupValues[1].ifBlank{m.groupValues[2]}.replace(",","").toBigDecimalOrNull() }
  fun parse(p:String?,t:String):ReceiptParseResult? { if(!isAllowedPackage(p))return null; val marker=findMarker(t)?:return null; val amount=findAmount(t)?:return null; if(amount<=BigDecimal.ZERO)return null; return ReceiptParseResult(marker,amount,txRegex.find(t)?.groupValues?.get(1),timeRegex.find(t)?.value?.replace(Regex("\\s+"),"")) }
