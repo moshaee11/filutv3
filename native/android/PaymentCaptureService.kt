@@ -147,6 +147,12 @@ class PaymentCaptureService : AccessibilityService() {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, dp(5), 0, dp(2))
         }
+        val detectedTime = TextView(this).apply {
+            text = "待核对 · ${android.text.format.DateFormat.format("HH:mm:ss", System.currentTimeMillis())} · 尚未入账"
+            setTextColor(0xFFB9C7D8.toInt())
+            textSize = 12f
+            setPadding(0, dp(3), 0, 0)
+        }
         val action = TextView(this).apply {
             text = "点击打开 FruitPro 记账  →"
             setTextColor(0xFFB9C7D8.toInt())
@@ -155,6 +161,7 @@ class PaymentCaptureService : AccessibilityService() {
         }
         card.addView(top)
         card.addView(amountText)
+        card.addView(detectedTime)
         card.addView(action)
         card.setOnClickListener {
             getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -214,6 +221,13 @@ class PaymentCaptureService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("service_connected", false)
+            .apply()
+        return super.onUnbind(intent)
+    }
 
     override fun onDestroy() {
         removeOverlay()
