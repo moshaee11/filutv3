@@ -82,6 +82,23 @@ call.resolve(JSObject().put("enabled", enabled).put("connected", serviceConnecte
     }
 
     @PluginMethod
+    fun getDiagnostics(call: PluginCall) {
+        val prefs = context.getSharedPreferences("fruitpro_payment_capture", 0)
+        val result = JSObject()
+            .put("reason", prefs.getString("diag_reason", "尚未收到微信或支付宝事件"))
+            .put("sourcePackage", prefs.getString("diag_source_package", ""))
+            .put("eventType", prefs.getInt("diag_event_type", 0))
+            .put("rootPackage", prefs.getString("diag_root_package", ""))
+            .put("textLength", prefs.getInt("diag_text_length", 0))
+            .put("markerFound", prefs.getBoolean("diag_marker_found", false))
+            .put("amountFound", prefs.getBoolean("diag_amount_found", false))
+            .put("at", prefs.getLong("diag_at", 0L))
+            .put("captureEnabled", prefs.getBoolean("capture_enabled", true))
+            .put("serviceConnected", prefs.getBoolean("service_connected", false))
+        call.resolve(result)
+    }
+
+    @PluginMethod
     fun getPendingEvents(call: PluginCall) {
         val prefs = context.getSharedPreferences("fruitpro_payment_capture", 0)
         val stored = JSONArray(prefs.getString("pending_events", "[]") ?: "[]")
