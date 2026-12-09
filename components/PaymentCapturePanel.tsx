@@ -20,7 +20,7 @@ interface PaymentCaptureBridge {
   openOverlaySettings(): Promise<void>;
   getPendingEvents(): Promise<{ events: PaymentCandidate[]; selectedEventId?: string | null }>;
   markEventLinked(options: { id: string; orderId: string }): Promise<void>;
-  getDiagnostics(): Promise<{ reason: string; sourcePackage: string; eventType: number; rootPackage: string; textLength: number; markerFound: boolean; amountFound: boolean; at: number; captureEnabled: boolean; serviceConnected: boolean }>;
+  getDiagnostics(): Promise<{ reason: string; sourcePackage: string; eventType: number; rootPackage: string; textLength: number; markerFound: boolean; amountFound: boolean; at: number; captureEnabled: boolean; serviceConnected: boolean; detail?: string; serviceFlags?: number; serviceEventTypes?: number; serviceConfigError?: string }>;
 }
 
 const PaymentCapture = registerPlugin<PaymentCaptureBridge>('PaymentCapture');
@@ -36,7 +36,7 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
   const [events, setEvents] = useState<PaymentCandidate[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [error, setError] = useState('');
-  const [diagnostic, setDiagnostic] = useState<{ reason: string; sourcePackage: string; eventType: number; rootPackage: string; textLength: number; markerFound: boolean; amountFound: boolean; at: number; captureEnabled: boolean; serviceConnected: boolean } | null>(null);
+  const [diagnostic, setDiagnostic] = useState<{ reason: string; sourcePackage: string; eventType: number; rootPackage: string; textLength: number; markerFound: boolean; amountFound: boolean; at: number; captureEnabled: boolean; serviceConnected: boolean; detail?: string; serviceFlags?: number; serviceEventTypes?: number; serviceConfigError?: string } | null>(null);
 
   const toggleCapture = async () => {
     const result = await PaymentCapture.setCaptureEnabled({ enabled: !captureEnabled });
@@ -121,6 +121,8 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
                   <div className="text-[11px] text-amber-800">来源：{diagnostic?.sourcePackage || '暂无'} · 窗口：{diagnostic?.rootPackage || '暂无'}</div>
                   <div className="text-[11px] text-amber-800">页面文本长度：{diagnostic?.textLength ?? 0} · 收款标记：{diagnostic?.markerFound ? '已匹配' : '未匹配'} · 金额：{diagnostic?.amountFound ? '已匹配' : '未匹配'}</div>
                   <div className="text-[11px] text-amber-800">最近事件：{diagnostic?.at ? new Date(diagnostic.at).toLocaleTimeString() : '尚未收到'}</div>
+                  <div className="text-[10px] leading-relaxed text-amber-800 break-all">底层诊断：{diagnostic?.detail || '等待下一次微信/支付宝事件'}</div>
+                  <div className="text-[10px] text-amber-800">服务配置：flags={diagnostic?.serviceFlags ?? 0} · events={diagnostic?.serviceEventTypes ?? 0} {diagnostic?.serviceConfigError ? '· 配置异常：' + diagnostic.serviceConfigError : ''}</div>
                 </div>
                 {events.length === 0 ? (
                   <p className="rounded-xl bg-gray-50 p-3 text-xs text-gray-500">暂时没有待核对收款。</p>
