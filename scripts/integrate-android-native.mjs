@@ -14,16 +14,16 @@ const rootGradlePath = path.join(androidRoot, 'build.gradle');
 const appGradlePath = path.join(androidRoot, 'app/build.gradle');
 let rootGradle = fs.readFileSync(rootGradlePath, 'utf8');
 if (!rootGradle.includes('kotlin-gradle-plugin')) {
-  const dependencyBlock = /dependencies\\s*\\{/;
+  const dependencyBlock = /dependencies\s*\{/;
   if (!dependencyBlock.test(rootGradle)) throw new Error('Could not find root Gradle buildscript dependencies block');
-  rootGradle = rootGradle.replace(dependencyBlock, match => match + "\\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'");
+  rootGradle = rootGradle.replace(dependencyBlock, match => match + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'");
   fs.writeFileSync(rootGradlePath, rootGradle);
 }
 let appGradle = fs.readFileSync(appGradlePath, 'utf8');
 if (!appGradle.includes("org.jetbrains.kotlin.android")) {
-  const androidPlugin = /apply plugin: ['"]com\\.android\\.application['"]/;
+  const androidPlugin = /apply plugin: ['"]com\.android\.application['"]/;
   if (!androidPlugin.test(appGradle)) throw new Error('Could not find Android application plugin in app/build.gradle');
-  appGradle = appGradle.replace(androidPlugin, match => match + "\\napply plugin: 'org.jetbrains.kotlin.android'");
+  appGradle = appGradle.replace(androidPlugin, match => match + "\napply plugin: 'org.jetbrains.kotlin.android'");
   fs.writeFileSync(appGradlePath, appGradle);
 }
 
