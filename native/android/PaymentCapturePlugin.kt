@@ -29,7 +29,34 @@ class PaymentCapturePlugin : Plugin() {
         )?.split(':')?.any { TextUtils.equals(it, expected) } == true
         val serviceConnected = context.getSharedPreferences("fruitpro_payment_capture", 0)
             .getBoolean("service_connected", false)
-        call.resolve(JSObject().put("enabled", enabled).put("connected", serviceConnected))
+        val captureEnabled = context.getSharedPreferences("fruitpro_payment_capture", 0)
+    .getBoolean("capture_enabled", true)
+val notificationAllowed = android.os.Build.VERSION.SDK_INT < 33 ||
+    context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+call.resolve(JSObject().put("enabled", enabled).put("connected", serviceConnected)
+    .put("captureEnabled", captureEnabled).put("notificationAllowed", notificationAllowed))
+    }
+
+    @PluginMethod
+    fun setCaptureEnabled(call: PluginCall) {
+        if (!call.data.has("enabled")) { call.reject("enabled is required"); return }
+        val enabled = call.getBoolean("enabled") ?: false
+        val prefs = context.getSharedPreferences("fruitpro_payment_capture", 0)
+        prefs.edit().putBoolean("capture_enabled", enabled).apply()
+        val connected = prefs.getBoolean("service_connected", false)
+        PaymentCaptureNotification.show(context, connected, enabled)
+        call.resolve(JSObject().put("enabled", enabled).put("connected", connected))
+    }
+
+    @PluginMethod
+    fun openNotificationSettings(call: PluginCall) {
+        val intent = if (android.os.Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+        }
+        activity.startActivity(intent)
+        call.resolve()
     }
 
     @PluginMethod
