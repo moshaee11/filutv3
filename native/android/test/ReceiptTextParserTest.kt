@@ -18,5 +18,5 @@ class ReceiptTextParserTest {
  @Test fun rejectsOtherAppsAndZeroAmount(){ assertNull(ReceiptTextParser.parse("com.android.settings","收款成功 ¥10.00")); assertNull(ReceiptTextParser.parse(wechat,"收款成功 ¥0.00")) }
  @Test fun equalAmountsAtDifferentTimesAreDistinct(){ val a=ReceiptTextParser.parse(wechat,"收款成功 ¥60.00 收款时间 2026年12月09日 14:28:00")!!; val b=ReceiptTextParser.parse(wechat,"收款成功 ¥60.00 收款时间 2026年12月09日 15:03:00")!!; assertNotEquals(ReceiptTextParser.fingerprint(wechat,a),ReceiptTextParser.fingerprint(wechat,b)) }
  @Test fun sameTransactionIdIsDuplicate(){ val a=ReceiptTextParser.parse(wechat,"收款成功 ¥60.00 交易单号 ABCDEFGH123456")!!; val b=ReceiptTextParser.parse(wechat,"收款成功 ¥60.00 交易单号 ABCDEFGH123456")!!; assertEquals(ReceiptTextParser.fingerprint(wechat,a),ReceiptTextParser.fingerprint(wechat,b)) }
- @Test fun supportedEventTypes(){ listOf(1,2,16,4096).forEach{assertTrue(ReceiptTextParser.isSupportedEventType(it))}; assertFalse(ReceiptTextParser.isSupportedEventType(8)) }
+ @Test fun supportedEventTypes(){ listOf(16,32,2048,4096).forEach{assertTrue(ReceiptTextParser.isSupportedEventType(it))}; assertFalse(ReceiptTextParser.isSupportedEventType(1)); assertFalse(ReceiptTextParser.isSupportedEventType(8)) }
 }
