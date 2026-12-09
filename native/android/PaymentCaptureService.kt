@@ -8,6 +8,8 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -38,6 +40,16 @@ class PaymentCaptureService : AccessibilityService() {
 
     private var windowManager: WindowManager? = null
     private var overlayView: LinearLayout? = null
+    private val heartbeatHandler = Handler(Looper.getMainLooper())
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean("service_connected", true)
+                .putLong("service_heartbeat_at", System.currentTimeMillis())
+                .apply()
+            heartbeatHandler.postDelayed(this, 5000L)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -46,6 +58,8 @@ class PaymentCaptureService : AccessibilityService() {
             .putBoolean("service_connected", true)
             .putLong("service_connected_at", System.currentTimeMillis())
             .apply()
+        heartbeatHandler.removeCallbacks(heartbeat)
+        heartbeatHandler.post(heartbeat)
         PaymentCaptureNotification.show(this, connected = true, enabled = captureEnabled())
     }
 
@@ -233,6 +247,7 @@ class PaymentCaptureService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        heartbeatHandler.removeCallbacks(heartbeat)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("service_connected", false)
             .apply()
@@ -241,6 +256,7 @@ class PaymentCaptureService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        heartbeatHandler.removeCallbacks(heartbeat)
         removeOverlay()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("service_connected", false)
