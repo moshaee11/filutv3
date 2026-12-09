@@ -16,27 +16,34 @@ import org.json.JSONArray
 class PaymentCapturePlugin : Plugin() {
     @PluginMethod
     fun openAccessibilitySettings(call: PluginCall) {
-        activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); call.resolve()
+        activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        call.resolve()
     }
 
     @PluginMethod
     fun isAccessibilityEnabled(call: PluginCall) {
         val expected = "${context.packageName}/${PaymentCaptureService::class.java.name}"
-        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            ?.split(':')?.any { TextUtils.equals(it, expected) } == true
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        )?.split(':')?.any { TextUtils.equals(it, expected) } == true
         call.resolve(JSObject().put("enabled", enabled))
     }
 
     @PluginMethod
     fun canDrawOverlays(call: PluginCall) {
-        val allowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+        val allowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
+            Settings.canDrawOverlays(context)
         call.resolve(JSObject().put("allowed", allowed))
     }
 
     @PluginMethod
     fun openOverlaySettings(call: PluginCall) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
             activity.startActivity(intent)
         }
         call.resolve()
@@ -47,22 +54,52 @@ class PaymentCapturePlugin : Plugin() {
         val prefs = context.getSharedPreferences("fruitpro_payment_capture", 0)
         val stored = JSONArray(prefs.getString("pending_events", "[]") ?: "[]")
         val events = JSArray()
-        for (i in 0 until stored.length()) events.put(JSObject(stored.getJSONObject(i).toString()))
-        val selectedId = prefs.getString("selected_event_id", null)\n        prefs.edit().remove("selected_event_id").apply()\n        call.resolve(JSObject().put("events", events).put("selectedEventId", selectedId))
+        for (i in 0 until stored.length()) {
+            events.put(JSObject(stored.getJSONObject(i).toString()))
+        }
+        val selectedId = prefs.getString("selected_event_id", null)
+        prefs.edit().remove("selected_event_id").apply()
+        call.resolve(JSObject().put("events", events).put("selectedEventId", selectedId))
+    }
+
+    // Keep the raw recognition event for audit; linking must not delete it.
+    @PluginMethod
+    fun markEventLinked(call: PluginCall) {
+        updateEventStatus(call, "LINKED")
     }
 
     @PluginMethod
-    fun acknowledgeEvent(call: PluginCall) {
+    fun markEventIgnored(call: PluginCall) {
+        updateEventStatus(call, "IGNORED")
+    }
+
+    private fun updateEventStatus(call: PluginCall, status: String) {
         val id = call.getString("id")
-        if (id.isNullOrBlank()) { call.reject("id is required"); return }
+        if (id.isNullOrBlank()) {
+            call.reject("id is required")
+            return
+        }
         val prefs = context.getSharedPreferences("fruitpro_payment_capture", 0)
         val stored = JSONArray(prefs.getString("pending_events", "[]") ?: "[]")
-        val remaining = JSONArray()
+        val updated = JSONArray()
+        var found = false
         for (i in 0 until stored.length()) {
             val item = stored.getJSONObject(i)
-            if (item.optString("id") != id) remaining.put(item)
+            if (item.optString("id") == id) {
+                item.put("status", status)
+                item.put("updatedAt", System.currentTimeMillis())
+                call.getString("orderId")?.takeIf { it.isNotBlank() }?.let {
+                    item.put("linkedOrderId", it)
+                }
+                found = true
+            }
+            updated.put(item)
         }
-        prefs.edit().putString("pending_events", remaining.toString()).apply()
+        if (!found) {
+            call.reject("payment event not found")
+            return
+        }
+        prefs.edit().putString("pending_events", updated.toString()).apply()
         call.resolve()
     }
 }
