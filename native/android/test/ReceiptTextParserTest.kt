@@ -12,7 +12,7 @@ class ReceiptTextParserTest {
  @Test fun personalTransferReceivedScreenshot(){ val t="""你已收款，资金已存入零钱
 ¥ 1.00
 转账时间 2026年12月09日 16:34:53
-收款时间 2026年12月09日 16:35:00"""; val r=ReceiptTextParser.parse(wechat,t); assertNotNull(r); assertEquals(BigDecimal("1.00"),r!!.amount); assertTrue(r.marker=="你已收款"||r.marker=="资金已存入零钱"); assertTrue(r.receiptTime!!.contains("16:34:53")||r.receiptTime.contains("16:35:00")) }
+收款时间 2026年12月09日 16:35:00"""; val r=ReceiptTextParser.parse(wechat,t); assertNotNull(r); assertEquals(BigDecimal("1.00"),r!!.amount); assertTrue(r.marker=="你已收款"||r.marker=="资金已存入零钱"); assertTrue(r.receiptTime?.contains("16:34:53") == true || r.receiptTime?.contains("16:35:00") == true) }
  @Test fun parsesYuanSuffix(){ assertEquals(BigDecimal("128.50"),ReceiptTextParser.findAmount("收款成功 128.50元")) }
  @Test fun rejectsOutgoingTransfer(){ assertNull(ReceiptTextParser.parse(wechat,"向好友转账 ¥60.00 转账成功")) }
  @Test fun rejectsOtherAppsAndZeroAmount(){ assertNull(ReceiptTextParser.parse("com.android.settings","收款成功 ¥10.00")); assertNull(ReceiptTextParser.parse(wechat,"收款成功 ¥0.00")) }
