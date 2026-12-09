@@ -36,6 +36,10 @@ class PaymentCaptureService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("service_connected", true)
+            .putLong("service_connected_at", System.currentTimeMillis())
+            .apply()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -58,16 +62,23 @@ class PaymentCaptureService : AccessibilityService() {
         if (amount <= java.math.BigDecimal.ZERO) return
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        // Debounce repeated accessibility callbacks for the same visible page, not
-        // same-amount payments. A different page/time remains a separate event.
-        val pageFingerprint = "$sourcePackage|$marker|${pageText.hashCode()}"
+        // Accessibility emits many content-changed callbacks while one receipt remains visible.
+        // Avoid hashing the whole page: clocks, animations and node order can change its hash.
+        // Prefer a transaction identifier; otherwise debounce the same receipt signature.
+        val transactionId = Regex("(?:交易单号|交易号|流水号)\\s*[:：]?\\s*([A-Za-z0-9-]{8,})")
+            .find(pageText)?.groupValues?.get(1)
+        val receiptFingerprint = if (!transactionId.isNullOrBlank()) {
+            "$sourcePackage|$transactionId"
+        } else {
+            "$sourcePackage|$marker|${amount.stripTrailingZeros().toPlainString()}"
+        }
         val now = System.currentTimeMillis()
-        val previousFingerprint = prefs.getString("last_page_fingerprint", null)
-        val previousTime = prefs.getLong("last_page_fingerprint_time", 0L)
-        if (pageFingerprint == previousFingerprint && now - previousTime < 30000L) return
+        val previousFingerprint = prefs.getString("last_receipt_fingerprint", null)
+        val previousTime = prefs.getLong("last_receipt_fingerprint_time", 0L)
+        if (receiptFingerprint == previousFingerprint && now - previousTime < 30000L) return
         prefs.edit()
-            .putString("last_page_fingerprint", pageFingerprint)
-            .putLong("last_page_fingerprint_time", now)
+            .putString("last_receipt_fingerprint", receiptFingerprint)
+            .putLong("last_receipt_fingerprint_time", now)
             .apply()
 
         val id = UUID.randomUUID().toString()
@@ -80,7 +91,7 @@ class PaymentCaptureService : AccessibilityService() {
             put("marker", marker)
             put("status", "NEEDS_REVIEW")
             put("captureMethod", "ACCESSIBILITY")
-            put("pageFingerprint", pageFingerprint)
+            put("receiptFingerprint", receiptFingerprint)
         }
         synchronized(PaymentCaptureService::class.java) {
             val current = prefs.getString(KEY_EVENTS, "[]") ?: "[]"
@@ -206,6 +217,9 @@ class PaymentCaptureService : AccessibilityService() {
 
     override fun onDestroy() {
         removeOverlay()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("service_connected", false)
+            .apply()
         super.onDestroy()
     }
 }
