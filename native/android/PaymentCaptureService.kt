@@ -76,19 +76,52 @@ class PaymentCaptureService : AccessibilityService() {
             return
         }
 
-        val root = rootInActiveWindow
-        if (root == null) {
-            recordDiagnostic("事件已收到，但活动窗口为空", sourcePackage, eventType, null, 0, false, false)
-            return
-        }
-        val rootPackage = root.packageName?.toString()
+        // Do not rely on rootInActiveWindow alone: WeChat can dispatch a valid
+        // accessibility event while the active window root is temporarily null.
+        // The event source and event payload may still contain the receipt text.
         val texts = mutableListOf<String>()
-        collectText(root, texts, 0)
+        var matchedRootPackage: String? = null
+        try {
+            event.source?.let { sourceNode ->
+                val sourceNodePackage = sourceNode.packageName?.toString()
+                if (sourceNodePackage == sourcePackage) {
+                    matchedRootPackage = sourceNodePackage
+                    collectText(sourceNode, texts, 0)
+                }
+            }
+        } catch (_: Exception) { }
         event.text?.forEach { value -> value?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add) }
         event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add)
-        val pageText = texts.joinToString("\\n").take(16000)
-        if (rootPackage != sourcePackage) {
-            recordDiagnostic("活动窗口包名不匹配", sourcePackage, eventType, rootPackage, pageText.length, false, false)
+
+        try {
+            val activeRoot = rootInActiveWindow
+            if (activeRoot != null && activeRoot.packageName?.toString() == sourcePackage) {
+                matchedRootPackage = sourcePackage
+                collectText(activeRoot, texts, 0)
+            }
+        } catch (_: Exception) { }
+
+        // Some payment pages live in a non-active accessibility window.
+        if (texts.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                windows?.forEach { window ->
+                    val windowRoot = window.root
+                    if (windowRoot != null && windowRoot.packageName?.toString() == sourcePackage) {
+                        matchedRootPackage = sourcePackage
+                        collectText(windowRoot, texts, 0)
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+
+        val rootPackage = matchedRootPackage
+        val pageText = texts.distinct().joinToString("\\n").take(16000)
+        if (pageText.isBlank()) {
+            recordDiagnostic(
+                if (rootPackage == null) "事件已收到，但事件源和活动窗口均无可读节点"
+                else "已取得微信窗口，但窗口节点没有可读文本",
+                sourcePackage, eventType, rootPackage, 0, false, false
+            )
             return
         }
         val parsed = ReceiptTextParser.parse(sourcePackage, pageText)
