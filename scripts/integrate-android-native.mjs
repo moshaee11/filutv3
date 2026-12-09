@@ -40,7 +40,7 @@ fs.copyFileSync(path.join(root, 'native/android/test/ReceiptTextParserTest.kt'),
 
 let testGradle = fs.readFileSync(appGradlePath, 'utf8');
 if (!testGradle.includes("junit:junit")) {
-  testGradle = testGradle.replace(/dependencies\\s*\\{/, match => match + "\\n    testImplementation 'junit:junit:4.13.2'");
+  testGradle = testGradle.replace(/dependencies\s*\{/, match => match + "\n    testImplementation 'junit:junit:4.13.2'");
   fs.writeFileSync(appGradlePath, testGradle);
 }
 
