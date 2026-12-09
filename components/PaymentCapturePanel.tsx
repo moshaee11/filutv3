@@ -117,7 +117,8 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
                   <div key={item.id} className="flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2">
                     <div>
                       <div className="text-xs font-bold text-gray-800">{item.sourceApp === 'WECHAT' ? '微信' : item.sourceApp === 'ALIPAY' ? '支付宝' : item.sourceApp}</div>
-                      <div className="text-[11px] text-gray-500">{new Date(item.detectedAt).toLocaleTimeString()}</div>
+                      <div className="text-[11px] text-gray-500">{new Date(item.detectedAt).toLocaleString()}</div>
+                      <div className="text-[10px] text-gray-400">识别依据：{item.marker} · 待人工核对</div>
                     </div>
                     <div className="text-base font-black tabular-nums text-emerald-700">¥{item.amount}</div>
                   </div>
