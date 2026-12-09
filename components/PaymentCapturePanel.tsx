@@ -12,7 +12,9 @@ interface PaymentCandidate {
 }
 
 interface PaymentCaptureBridge {
-  isAccessibilityEnabled(): Promise<{ enabled: boolean; connected?: boolean }>;
+  isAccessibilityEnabled(): Promise<{ enabled: boolean; connected?: boolean; captureEnabled?: boolean; notificationAllowed?: boolean }>;
+  setCaptureEnabled(options: { enabled: boolean }): Promise<{ enabled: boolean; connected: boolean }>;
+  openNotificationSettings(): Promise<void>;
   openAccessibilitySettings(): Promise<void>;
   canDrawOverlays(): Promise<{ allowed: boolean }>;
   openOverlaySettings(): Promise<void>;
@@ -28,9 +30,17 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
   const [enabled, setEnabled] = useState(false);
   const [serviceConnected, setServiceConnected] = useState(false);
   const [overlayAllowed, setOverlayAllowed] = useState(false);
+  const [captureEnabled, setCaptureEnabled] = useState(true);
+  const [notificationAllowed, setNotificationAllowed] = useState(false);
   const [events, setEvents] = useState<PaymentCandidate[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [error, setError] = useState('');
+
+  const toggleCapture = async () => {
+    const result = await PaymentCapture.setCaptureEnabled({ enabled: !captureEnabled });
+    setCaptureEnabled(result.enabled);
+    setServiceConnected(result.connected);
+  };
 
   const refresh = useCallback(async () => {
     if (!Capacitor.isNativePlatform()) return;
@@ -40,6 +50,8 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
       setEnabled(permission.enabled);
       setServiceConnected(permission.connected === true);
       setOverlayAllowed(overlay.allowed);
+      setCaptureEnabled(permission.captureEnabled !== false);
+      setNotificationAllowed(permission.notificationAllowed === true);
       if (permission.enabled) {
         const result = await PaymentCapture.getPendingEvents();
         setEvents((result.events || []).filter(item => item.status === 'NEEDS_REVIEW'));
@@ -73,8 +85,8 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
       <div className="rounded-2xl border border-emerald-200 bg-white/95 shadow-xl backdrop-blur-md overflow-hidden">
         <button type="button" onClick={() => setExpanded(value => !value)} className="w-full flex items-center justify-between px-4 py-3 text-left">
           <span className="font-bold text-sm text-gray-900">FruitPro 自动收款检测</span>
-          <span className={`text-xs font-bold ${enabled && overlayAllowed ? 'text-emerald-600' : 'text-amber-600'}`}>
-            {enabled && overlayAllowed ? `后台已连接 · 待核对 ${events.length} 笔` : '还差一步权限设置'}
+          <span className={`text-xs font-bold ${enabled && serviceConnected && captureEnabled ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {enabled && serviceConnected ? (captureEnabled ? `后台运行中 · 待核对 ${events.length} 笔` : '自动记账已暂停') : '后台服务未连接'}
           </span>
         </button>
         {expanded && (
@@ -89,14 +101,16 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
                 <p className="text-xs text-amber-700">系统显示无障碍权限已开启，但 FruitPro 识别服务当前未连接。此时不会在后台识别；请重新关闭并开启该服务，若仍反复断开，需要检查手机的后台运行/自启动限制。</p>
                 <button type="button" onClick={() => void PaymentCapture.openAccessibilitySettings()} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">检查识别服务</button>
               </>
-            ) : !overlayAllowed ? (
-              <>
-                <p className="text-xs text-gray-600">识别已经开启。再允许 FruitPro“显示在其他应用上层”，收款成功时就能在微信等界面弹出悬浮记账卡片。</p>
-                <button type="button" onClick={() => void PaymentCapture.openOverlaySettings()} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">开启悬浮窗权限</button>
-              </>
             ) : (
               <>
-                <p className="text-xs text-gray-500">已启用跨应用悬浮提醒。识别到收款后会弹出卡片；点击卡片将返回 FruitPro 开单，记录仍需你确认，不会自动入账。</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => void toggleCapture()} className={`rounded-xl px-4 py-2 text-sm font-bold text-white ${captureEnabled ? 'bg-amber-600' : 'bg-emerald-600'}`}>
+                    {captureEnabled ? '暂停自动记账' : '开启自动记账'}
+                  </button>
+                  {!notificationAllowed && <button type="button" onClick={() => void PaymentCapture.openNotificationSettings()} className="rounded-xl border border-amber-300 px-3 py-2 text-xs font-bold text-amber-700">允许状态通知</button>}
+                  {!overlayAllowed && <button type="button" onClick={() => void PaymentCapture.openOverlaySettings()} className="rounded-xl border px-3 py-2 text-xs font-bold text-gray-700">开启悬浮窗</button>}
+                </div>
+                <p className="text-xs text-gray-500">{captureEnabled ? '识别服务已连接。通知栏可暂停识别；收款记录仍需你核对，不会自动入账。' : '自动收款识别已暂停，待核对记录不会删除。'}</p>
                 {events.length === 0 ? (
                   <p className="rounded-xl bg-gray-50 p-3 text-xs text-gray-500">暂时没有待核对收款。</p>
                 ) : events.slice(-3).reverse().map(item => (
