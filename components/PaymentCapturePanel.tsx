@@ -17,11 +17,12 @@ interface PaymentCaptureBridge {
   canDrawOverlays(): Promise<{ allowed: boolean }>;
   openOverlaySettings(): Promise<void>;
   getPendingEvents(): Promise<{ events: PaymentCandidate[]; selectedEventId?: string | null }>;
+  markEventLinked(options: { id: string; orderId: string }): Promise<void>;
 }
 
 const PaymentCapture = registerPlugin<PaymentCaptureBridge>('PaymentCapture');
 
-const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: () => void }> = ({ onOpenBookkeeping }) => {
+const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandidate) => void }> = ({ onOpenBookkeeping }) => {
   const [native, setNative] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [overlayAllowed, setOverlayAllowed] = useState(false);
@@ -39,7 +40,10 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: () => void }> = ({ onOp
       if (permission.enabled) {
         const result = await PaymentCapture.getPendingEvents();
         setEvents(result.events || []);
-        if (result.selectedEventId) onOpenBookkeeping();
+        if (result.selectedEventId) {
+          const selectedEvent = (result.events || []).find(item => item.id === result.selectedEventId);
+          onOpenBookkeeping(selectedEvent);
+        }
       }
       setError('');
     } catch {
