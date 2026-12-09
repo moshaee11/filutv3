@@ -21,6 +21,7 @@ interface PaymentCaptureBridge {
 }
 
 const PaymentCapture = registerPlugin<PaymentCaptureBridge>('PaymentCapture');
+// Only unlinked events are shown in the actionable pending list.
 
 const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandidate) => void }> = ({ onOpenBookkeeping }) => {
   const [native, setNative] = useState(false);
@@ -39,7 +40,7 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
       setOverlayAllowed(overlay.allowed);
       if (permission.enabled) {
         const result = await PaymentCapture.getPendingEvents();
-        setEvents(result.events || []);
+        setEvents((result.events || []).filter(item => item.status === 'NEEDS_REVIEW'));
         if (result.selectedEventId) {
           const selectedEvent = (result.events || []).find(item => item.id === result.selectedEventId);
           onOpenBookkeeping(selectedEvent);
