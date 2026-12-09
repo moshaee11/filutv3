@@ -43,7 +43,7 @@ const App: React.FC = () => {
 
   return (
     <AppProvider>
-      <PaymentCapturePanel />
+      <PaymentCapturePanel onOpenBookkeeping={() => setActiveView('billing')} />
       <div className="flex flex-col min-h-screen bg-gray-50">
         <main className="flex-1 overflow-hidden">
           {renderView()}
