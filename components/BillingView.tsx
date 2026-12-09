@@ -397,6 +397,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome, paymentEvent, o
         return;
       }
       const possibleDuplicate = data.orders.find(order => {
+        if (order.status !== OrderStatus.ACTIVE) return false;
         const elapsed = Date.now() - new Date(order.createdAt).getTime();
         if (elapsed < 0 || elapsed > 5 * 60 * 1000) return false;
         const existingChannelAmount = order.paymentMethod === PaymentMethod.MIXED
