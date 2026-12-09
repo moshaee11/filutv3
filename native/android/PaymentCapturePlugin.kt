@@ -35,6 +35,7 @@ class PaymentCapturePlugin : Plugin() {
     .getBoolean("capture_enabled", true)
 val notificationAllowed = android.os.Build.VERSION.SDK_INT < 33 ||
     context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+PaymentCaptureNotification.show(context, serviceConnected, captureEnabled)
 call.resolve(JSObject().put("enabled", enabled).put("connected", serviceConnected)
     .put("captureEnabled", captureEnabled).put("notificationAllowed", notificationAllowed))
     }
