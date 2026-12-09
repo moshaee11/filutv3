@@ -205,11 +205,13 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome, paymentEvent, o
   
   let receivedVal = 0;
   if (paymentInfo.method === PaymentMethod.MIXED) {
-    receivedVal = Math.floor((parseFloat(paymentInfo.mixedPayments[PaymentMethod.WECHAT]) || 0) +
-                  (parseFloat(paymentInfo.mixedPayments[PaymentMethod.ALIPAY]) || 0) +
-                  (parseFloat(paymentInfo.mixedPayments[PaymentMethod.CASH]) || 0));
+    const mixedTotal = (parseFloat(paymentInfo.mixedPayments[PaymentMethod.WECHAT]) || 0) +
+      (parseFloat(paymentInfo.mixedPayments[PaymentMethod.ALIPAY]) || 0) +
+      (parseFloat(paymentInfo.mixedPayments[PaymentMethod.CASH]) || 0);
+    receivedVal = paymentEvent ? Number(mixedTotal.toFixed(2)) : Math.floor(mixedTotal);
   } else {
-    receivedVal = paymentInfo.received === '' ? Math.floor(estimatedReceivable) : Math.floor(parseFloat(paymentInfo.received));
+    receivedVal = paymentInfo.received === '' ? Math.floor(estimatedReceivable) :
+      paymentEvent ? Number((parseFloat(paymentInfo.received) || 0).toFixed(2)) : Math.floor(parseFloat(paymentInfo.received));
   }
 
   const finalReceivable = isRounding ? receivedVal : estimatedReceivable;
@@ -438,8 +440,8 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome, paymentEvent, o
       extraFee: parseFloat(paymentInfo.extraFee) || 0,
       paymentMethod: paymentInfo.method,
       mixedPayments: paymentInfo.method === PaymentMethod.MIXED ? [
-        { method: PaymentMethod.WECHAT, amount: Math.floor(parseFloat(paymentInfo.mixedPayments[PaymentMethod.WECHAT]) || 0) },
-        { method: PaymentMethod.ALIPAY, amount: Math.floor(parseFloat(paymentInfo.mixedPayments[PaymentMethod.ALIPAY]) || 0) },
+        { method: PaymentMethod.WECHAT, amount: paymentEvent?.sourceApp === 'WECHAT' ? Number((parseFloat(paymentInfo.mixedPayments[PaymentMethod.WECHAT]) || 0).toFixed(2)) : Math.floor(parseFloat(paymentInfo.mixedPayments[PaymentMethod.WECHAT]) || 0) },
+        { method: PaymentMethod.ALIPAY, amount: paymentEvent?.sourceApp === 'ALIPAY' ? Number((parseFloat(paymentInfo.mixedPayments[PaymentMethod.ALIPAY]) || 0).toFixed(2)) : Math.floor(parseFloat(paymentInfo.mixedPayments[PaymentMethod.ALIPAY]) || 0) },
         { method: PaymentMethod.CASH, amount: Math.floor(parseFloat(paymentInfo.mixedPayments[PaymentMethod.CASH]) || 0) }
       ].filter(m => m.amount > 0) : undefined,
       payee: paymentInfo.payee,
