@@ -51,6 +51,32 @@ class PaymentCaptureService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Re-apply the required flags at runtime. Some OEM builds restore an
+        // incomplete AccessibilityServiceInfo after the service is rebound.
+        try {
+            val info = serviceInfo
+            info.flags = info.flags or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            info.eventTypes = info.eventTypes or
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_SCROLLED or
+                AccessibilityEvent.TYPE_VIEW_FOCUSED or
+                AccessibilityEvent.TYPE_VIEW_CLICKED
+            info.notificationTimeout = 100
+            setServiceInfo(info)
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putInt("diag_service_flags", info.flags)
+                .putInt("diag_service_event_types", info.eventTypes)
+                .apply()
+        } catch (e: Exception) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString("diag_service_config_error", e.javaClass.simpleName + ": " + (e.message ?: ""))
+                .apply()
+        }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("service_connected", true)
@@ -83,11 +109,10 @@ class PaymentCaptureService : AccessibilityService() {
         var matchedRootPackage: String? = null
         try {
             event.source?.let { sourceNode ->
-                val sourceNodePackage = sourceNode.packageName?.toString()
-                if (sourceNodePackage == sourcePackage) {
-                    matchedRootPackage = sourceNodePackage
-                    collectText(sourceNode, texts, 0)
-                }
+                // event.source belongs to this event's originating package. Do not
+                // discard it just because an OEM returns a null node packageName.
+                matchedRootPackage = sourceNode.packageName?.toString() ?: sourcePackage
+                collectText(sourceNode, texts, 0)
             }
         } catch (_: Exception) { }
         event.text?.forEach { value -> value?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add) }
@@ -101,17 +126,28 @@ class PaymentCaptureService : AccessibilityService() {
             }
         } catch (_: Exception) { }
 
-        // Some payment pages live in a non-active accessibility window.
-        if (texts.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        // Always inspect interactive windows, even when event.text contains a
+        // short unrelated label. Some WeChat receipt screens expose their text only
+        // through the window tree, not through the event payload or active root.
+        var windowCount = 0
+        val windowSummary = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             try {
                 windows?.forEach { window ->
+                    windowCount++
                     val windowRoot = window.root
-                    if (windowRoot != null && windowRoot.packageName?.toString() == sourcePackage) {
-                        matchedRootPackage = sourcePackage
+                    val windowPackage = windowRoot?.packageName?.toString()
+                    windowSummary.add("type=${window.type},pkg=${windowPackage ?: "null"},root=${windowRoot != null}")
+                    // Null packageName occurs on some OEM accessibility wrappers.
+                    // The event itself is already allow-listed to WeChat/Alipay.
+                    if (windowRoot != null && (windowPackage == sourcePackage || windowPackage == null)) {
+                        matchedRootPackage = windowPackage ?: sourcePackage
                         collectText(windowRoot, texts, 0)
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (e: Exception) {
+                windowSummary.add("error=${e.javaClass.simpleName}:${e.message ?: ""}")
+            }
         }
 
         val rootPackage = matchedRootPackage
@@ -120,7 +156,8 @@ class PaymentCaptureService : AccessibilityService() {
             recordDiagnostic(
                 if (rootPackage == null) "事件已收到，但事件源和活动窗口均无可读节点"
                 else "已取得微信窗口，但窗口节点没有可读文本",
-                sourcePackage, eventType, rootPackage, 0, false, false
+                sourcePackage, eventType, rootPackage, 0, false, false,
+                "source=${event.source != null};eventText=${event.text?.size ?: 0};activeRoot=${runCatching { rootInActiveWindow != null }.getOrDefault(false)};windows=${windowCount};${windowSummary.joinToString("|")};flags=${runCatching { serviceInfo.flags }.getOrDefault(-1)};configError=${getSharedPreferences(PREFS, MODE_PRIVATE).getString("diag_service_config_error", "")}"
             )
             return
         }
@@ -193,7 +230,7 @@ class PaymentCaptureService : AccessibilityService() {
 
     private fun recordDiagnostic(
         reason: String, sourcePackage: String, eventType: Int, rootPackage: String?,
-        textLength: Int, markerFound: Boolean, amountFound: Boolean
+        textLength: Int, markerFound: Boolean, amountFound: Boolean, detail: String = ""
     ) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString("diag_reason", reason)
@@ -203,6 +240,7 @@ class PaymentCaptureService : AccessibilityService() {
             .putInt("diag_text_length", textLength)
             .putBoolean("diag_marker_found", markerFound)
             .putBoolean("diag_amount_found", amountFound)
+            .putString("diag_detail", detail)
             .putLong("diag_at", System.currentTimeMillis())
             .apply()
     }
