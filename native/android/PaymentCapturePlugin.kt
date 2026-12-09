@@ -1,4 +1,4 @@
-package com.fruitpro.app.capture
+package com.fruitpro.test.capture
 
 import android.content.Intent
 import android.provider.Settings
