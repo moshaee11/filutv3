@@ -54,23 +54,34 @@ function walk(dir) {
     return entry.isDirectory() ? walk(full) : [full];
   });
 }
-const mainActivity = walk(path.join(androidRoot, 'app/src/main/java')).find(file => file.endsWith('MainActivity.kt'));
-if (!mainActivity) throw new Error('MainActivity.kt not found in generated Capacitor project');
+const sourceRoot = path.join(androidRoot, 'app/src/main/java');
+const mainActivity = walk(sourceRoot).find(file => /MainActivity\\.(kt|java)$/.test(file));
+if (!mainActivity) throw new Error('MainActivity.kt or MainActivity.java not found in generated Capacitor project');
+
 let activity = fs.readFileSync(mainActivity, 'utf8');
 if (!activity.includes('PaymentCapturePlugin')) {
-  activity = activity.replace(
-    /import com\\.getcapacitor\\.BridgeActivity/,
-    'import com.getcapacitor.BridgeActivity\nimport com.fruitpro.app.capture.PaymentCapturePlugin'
-  );
-  activity = activity.replace(
-    /class MainActivity : BridgeActivity\\(\\)\\s*$/,
-    `class MainActivity : BridgeActivity() {
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        registerPlugin(PaymentCapturePlugin::class.java)
-        super.onCreate(savedInstanceState)
-    }
-}`
-  );
+  if (mainActivity.endsWith('.java')) {
+    activity = activity.replace(
+      /import com\\.getcapacitor\\.BridgeActivity;/,
+      'import com.getcapacitor.BridgeActivity;\\nimport com.fruitpro.app.capture.PaymentCapturePlugin;'
+    );
+    activity = activity.replace(
+      /public class MainActivity extends BridgeActivity\\s*\\{/,
+      'public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(android.os.Bundle savedInstanceState) {\\n        registerPlugin(PaymentCapturePlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }'
+    );
+  } else {
+    activity = activity.replace(
+      /import com\\.getcapacitor\\.BridgeActivity/,
+      'import com.getcapacitor.BridgeActivity\\nimport com.fruitpro.app.capture.PaymentCapturePlugin'
+    );
+    activity = activity.replace(
+      /class MainActivity : BridgeActivity\\(\\)\\s*\\{/,
+      'class MainActivity : BridgeActivity() {\\n    override fun onCreate(savedInstanceState: android.os.Bundle?) {\\n        registerPlugin(PaymentCapturePlugin::class.java)\\n        super.onCreate(savedInstanceState)\\n    }'
+    );
+  }
+  if (!activity.includes('PaymentCapturePlugin')) {
+    throw new Error('Could not safely register PaymentCapturePlugin in ' + mainActivity);
+  }
   fs.writeFileSync(mainActivity, activity);
 }
 console.log('FruitPro Android accessibility capture sources integrated.');
