@@ -27,7 +27,9 @@ class PaymentCapturePlugin : Plugin() {
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         )?.split(':')?.any { TextUtils.equals(it, expected) } == true
-        call.resolve(JSObject().put("enabled", enabled))
+        val serviceConnected = context.getSharedPreferences("fruitpro_payment_capture", 0)
+            .getBoolean("service_connected", false)
+        call.resolve(JSObject().put("enabled", enabled).put("connected", serviceConnected))
     }
 
     @PluginMethod
