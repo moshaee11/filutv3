@@ -34,7 +34,7 @@ class PaymentCaptureService : AccessibilityService() {
         private const val PREFS = "fruitpro_payment_capture"
         private const val KEY_EVENTS = "pending_events"
         private val ALLOWED_PACKAGES = setOf("com.tencent.mm", "com.eg.android.AlipayGphone")
-        private val INCOMING_MARKERS = listOf("收款成功", "收款到账", "收款到账通知", "收到转账", "你收到了", "你已收款", "已收款", "资金已存入零钱", "到账金额")
+        private val INCOMING_MARKERS = listOf("收款成功", "收款到账", "收款到账通知", "收款金额", "收到转账", "你收到了", "你已收款", "已收款", "资金已存入零钱", "到账金额")
         private val AMOUNT_REGEX = Regex("(?:¥|￥|CNY|RMB)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)|([0-9,]+(?:\\.[0-9]{1,2})?)\\s*元")
     }
 
