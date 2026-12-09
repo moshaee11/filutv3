@@ -20,6 +20,7 @@ interface PaymentCaptureBridge {
   openOverlaySettings(): Promise<void>;
   getPendingEvents(): Promise<{ events: PaymentCandidate[]; selectedEventId?: string | null }>;
   markEventLinked(options: { id: string; orderId: string }): Promise<void>;
+  getDiagnostics(): Promise<{ reason: string; sourcePackage: string; eventType: number; rootPackage: string; textLength: number; markerFound: boolean; amountFound: boolean; at: number; captureEnabled: boolean; serviceConnected: boolean }>;
 }
 
 const PaymentCapture = registerPlugin<PaymentCaptureBridge>('PaymentCapture');
@@ -35,6 +36,7 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
   const [events, setEvents] = useState<PaymentCandidate[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [error, setError] = useState('');
+  const [diagnostic, setDiagnostic] = useState<{ reason: string; sourcePackage: string; eventType: number; rootPackage: string; textLength: number; markerFound: boolean; amountFound: boolean; at: number; captureEnabled: boolean; serviceConnected: boolean } | null>(null);
 
   const toggleCapture = async () => {
     const result = await PaymentCapture.setCaptureEnabled({ enabled: !captureEnabled });
@@ -47,6 +49,8 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
     try {
       const permission = await PaymentCapture.isAccessibilityEnabled();
       const overlay = await PaymentCapture.canDrawOverlays();
+      const diagnosticResult = await PaymentCapture.getDiagnostics();
+      setDiagnostic(diagnosticResult);
       setEnabled(permission.enabled);
       setServiceConnected(permission.connected === true);
       setOverlayAllowed(overlay.allowed);
@@ -111,6 +115,13 @@ const PaymentCapturePanel: React.FC<{ onOpenBookkeeping: (event?: PaymentCandida
                   {!overlayAllowed && <button type="button" onClick={() => void PaymentCapture.openOverlaySettings()} className="rounded-xl border px-3 py-2 text-xs font-bold text-gray-700">开启悬浮窗</button>}
                 </div>
                 <p className="text-xs text-gray-500">{captureEnabled ? '识别服务已连接。通知栏可暂停识别；收款记录仍需你核对，不会自动入账。' : '自动收款识别已暂停，待核对记录不会删除。'}</p>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1">
+                  <div className="text-xs font-bold text-amber-900">识别诊断（本机）</div>
+                  <div className="text-xs text-amber-900">最近结果：{diagnostic?.reason || '尚无诊断数据'}</div>
+                  <div className="text-[11px] text-amber-800">来源：{diagnostic?.sourcePackage || '暂无'} · 窗口：{diagnostic?.rootPackage || '暂无'}</div>
+                  <div className="text-[11px] text-amber-800">页面文本长度：{diagnostic?.textLength ?? 0} · 收款标记：{diagnostic?.markerFound ? '已匹配' : '未匹配'} · 金额：{diagnostic?.amountFound ? '已匹配' : '未匹配'}</div>
+                  <div className="text-[11px] text-amber-800">最近事件：{diagnostic?.at ? new Date(diagnostic.at).toLocaleTimeString() : '尚未收到'}</div>
+                </div>
                 {events.length === 0 ? (
                   <p className="rounded-xl bg-gray-50 p-3 text-xs text-gray-500">暂时没有待核对收款。</p>
                 ) : events.slice(-3).reverse().map(item => (
