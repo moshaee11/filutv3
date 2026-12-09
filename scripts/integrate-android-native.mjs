@@ -60,7 +60,7 @@ let activity = fs.readFileSync(mainActivity, 'utf8');
 if (!activity.includes('PaymentCapturePlugin')) {
   activity = activity.replace(
     /import com\\.getcapacitor\\.BridgeActivity/,
-    'import com.getcapacitor.BridgeActivity\\nimport com.fruitpro.app.capture.PaymentCapturePlugin'
+    'import com.getcapacitor.BridgeActivity\nimport com.fruitpro.app.capture.PaymentCapturePlugin'
   );
   activity = activity.replace(
     /class MainActivity : BridgeActivity\\(\\)\\s*$/,
