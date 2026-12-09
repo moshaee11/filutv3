@@ -448,7 +448,11 @@ const BillingView: React.FC<BillingViewProps> = ({ onBackToHome, paymentEvent, o
       paymentCaptureEventId: paymentEvent?.id
     };
 
-    addOrder(order);
+    const inserted = addOrder(order);
+    if (!inserted) {
+      alert('保存失败：这笔收款识别记录已被使用或正在保存。没有重复扣减库存，请返回核对账单。');
+      return;
+    }
     if (paymentEvent) onPaymentLinked?.(paymentEvent.id, order.id);
     setCheckoutStep('success');
   };
