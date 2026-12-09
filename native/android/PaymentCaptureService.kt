@@ -117,7 +117,10 @@ class PaymentCaptureService : AccessibilityService() {
         val previousFingerprint = prefs.getString("last_receipt_fingerprint", null)
         val previousTime = prefs.getLong("last_receipt_fingerprint_time", 0L)
         val debounceMs = ReceiptTextParser.debounceWindowMs(parsed)
-        if (receiptFingerprint == previousFingerprint && now - previousTime < debounceMs) return
+        if (receiptFingerprint == previousFingerprint && now - previousTime < debounceMs) {
+            recordDiagnostic("同一收款页面的重复回调，已拦截", sourcePackage, eventType, rootPackage, pageText.length, true, true)
+            return
+        }
 
         prefs.edit()
             .putString("last_receipt_fingerprint", receiptFingerprint)
@@ -141,9 +144,18 @@ class PaymentCaptureService : AccessibilityService() {
             val array = JSONArray(current)
             array.put(eventJson)
             while (array.length() > 100) array.remove(0)
-            prefs.edit().putString(KEY_EVENTS, array.toString()).apply()
+            val saved = prefs.edit().putString(KEY_EVENTS, array.toString()).commit()
+            if (!saved) {
+                recordDiagnostic("收款识别成功，但待核对记录写入本机失败", sourcePackage, eventType, rootPackage, pageText.length, true, true)
+                return
+            }
         }
-        showPaymentOverlay(id, if (source == "WECHAT") "微信" else "支付宝", amount.toPlainString())
+        recordDiagnostic("收款记录已写入本机", sourcePackage, eventType, rootPackage, pageText.length, true, true)
+        val overlayShown = showPaymentOverlay(id, if (source == "WECHAT") "微信" else "支付宝", amount.toPlainString())
+        recordDiagnostic(
+            if (overlayShown) "识别、保存、悬浮窗均成功" else "记录已保存，但悬浮窗未显示（检查悬浮窗权限或系统限制）",
+            sourcePackage, eventType, rootPackage, pageText.length, true, true
+        )
     }
 
     private fun recordDiagnostic(
@@ -164,10 +176,10 @@ class PaymentCaptureService : AccessibilityService() {
 
     private fun captureEnabled(): Boolean = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("capture_enabled", true)
 
-    private fun showPaymentOverlay(id: String, source: String, amount: String) {
+    private fun showPaymentOverlay(id: String, source: String, amount: String): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !android.provider.Settings.canDrawOverlays(this)
-        ) return
+        ) return false
         val wm = windowManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager)
             .also { windowManager = it }
         removeOverlay()
@@ -257,7 +269,9 @@ class PaymentCaptureService : AccessibilityService() {
             overlayView = card
         } catch (_: Exception) {
             overlayView = null
+            return false
         }
+        return true
     }
 
     private fun removeOverlay() {
