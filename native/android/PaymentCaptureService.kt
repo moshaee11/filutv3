@@ -1,4 +1,4 @@
-package com.fruitpro.app.capture
+package com.fruitpro.test.capture
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
