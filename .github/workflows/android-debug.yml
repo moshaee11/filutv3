@@ -41,6 +41,8 @@ jobs:
       - run: node scripts/integrate-android-native.mjs
       - run: npm run build
       - run: npx cap sync android
+      - name: Run receipt recognition unit tests
+        run: cd android && chmod +x gradlew && ./gradlew testDebugUnitTest --no-daemon
       - name: Build debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
