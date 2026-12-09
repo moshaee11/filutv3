@@ -32,3 +32,5 @@
 CI 更新：Android SDK 安装参数已改为逐行传入独立 package，并使用 latest cmdline-tools，避免 sdkmanager 把逗号分隔值识别成单一不存在的包名。
 
 CI 已改为在 runner 上直接调用 sdkmanager，并逐个传入 Android SDK package，绕过 setup-android action 的 packages 参数解析问题。
+
+集成脚本现已兼容 Capacitor 生成的 MainActivity.java 与 MainActivity.kt；本轮 CI 曾因只查找 Kotlin 文件而中断，修复后重新构建验证。
